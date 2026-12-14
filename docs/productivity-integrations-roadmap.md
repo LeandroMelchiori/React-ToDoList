@@ -110,6 +110,22 @@ La aprobación debe ser verificable por la aplicación, vinculada a la propuesta
 
 Las etapas 3 y 4 pueden solaparse en diseño, pero cualquier conector remoto con secretos y escrituras debe esperar los prerrequisitos de seguridad. La visión no fija un proveedor de identidad ni cambia el stack actual.
 
+### 8.1 Piloto local de la fase 1
+
+Ejecutar en un perfil de navegador limpio y un tablero de prueba, con una semana ficticia. No conectar cuentas, importar agendas reales ni cambiar el tablero principal. El piloto compara el flujo actual con criterios candidatos; no aprueba nuevas funciones.
+
+| Escenario | Cómo probarlo hoy | Criterio de aceptación para una implementación futura |
+| --- | --- | --- |
+| Objetivo semanal | En **Planificación**, separar dos bloques ficticios de una hora para «Estudio». Registrar aparte una meta de tres horas y una sola hora efectivamente realizada. | Mostrar las tres cifras por separado: meta 3 h, plan 2 h, realizado 1 h; mover un bloque no altera el realizado. |
+| Hábito | Reservar dos bloques recurrentes ficticios y registrar una sola sesión completada. | Contar una sesión, no dos. Editar o saltar una ocurrencia no altera los registros previos ni las demás fechas. |
+| Conflicto | Intentar reservar un bloque que se superponga con un compromiso. | Mostrar el choque antes de guardar; cancelar deja la agenda sin cambios. Una propuesta futura no reserva por sí sola. |
+| ICS | En **Exportar / importar**, exportar el tablero y previsualizar el archivo en un segundo tablero de prueba. Confirmar, repetir la importación en el mismo destino y comparar fecha, hora y cantidad. | Importar por segunda vez no agrega duplicados. Registrar diferencias de zona, día completo o excepción recurrente en vez de asumir que el archivo conserva todo. |
+| Offline | Tras la primera carga, cortar la red en el perfil de prueba, recargar, editar un elemento ficticio y volver a recargar. | El cambio local persiste sin cuenta. No se intenta enviar información a un calendario externo. |
+
+**Registro por escenario:** fecha, versión o commit, navegador, zona horaria, resultado (pasa / falla / no aplica), tiempo o pasos manuales y próxima decisión. Anotar los resultados por separado de este protocolo. Proponer una primera mejora del dominio local solo si una fricción se repite o un error de datos se puede reproducir; si el flujo actual alcanza, dejar el alcance sin cambios.
+
+**Cobertura automatizada de referencia:** [planificación, conflictos y offline](../tests/e2e/taskflow.spec.js), [importación local](../tests/e2e/local-base.spec.js) y [reimportación ICS sin duplicados](../tests/e2e/orders.spec.js). Las pruebas existentes no validan objetivos, hábitos ni sincronización con Google Calendar.
+
 ## 9. Criterios de validación
 
 - TaskFlow funciona offline y sin cuenta aunque ninguna integración esté habilitada.
