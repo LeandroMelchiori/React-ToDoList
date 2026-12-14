@@ -105,7 +105,7 @@
   min-height: 60px;
   padding: 10px 12px;
   text-align: left;
-  transition: border-color .15s ease, transform .15s ease, background .15s ease;
+  transition: border-color .15s ease, transform .15s ease;
   width: 100%;
 }
 
@@ -166,7 +166,7 @@
   min-height: 58px;
   padding: 10px 12px;
   text-align: left;
-  transition: border-color .15s ease, transform .15s ease, background .15s ease;
+  transition: border-color .15s ease, transform .15s ease;
   width: 100%;
 }
 
