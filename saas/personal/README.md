@@ -15,7 +15,7 @@ npx playwright install chromium
 NODE_ENV=development node local-demo.mjs --check
 ```
 
-Para recorrerlo a mano, ejecutar el último comando sin --check en un escritorio local. Abre dos perfiles aislados con la misma identidad ficticia. CHROMIUM permite usar un ejecutable instalado. Solo el runner emite las cookies aleatorias de prueba e inyecta su verificador. El servidor escucha en 127.0.0.1:4190. Arrancado con npm start, la API deniega acceso hasta que una composición confiable suministre verificación y el par exacto emisor/sujeto permitido. El cliente nunca elige el titular de una consulta.
+Para recorrerlo a mano, ejecutar el último comando sin --check en un escritorio local. Abre dos perfiles aislados con la misma identidad ficticia. CHROMIUM permite usar un ejecutable instalado. Solo el runner emite las cookies aleatorias de prueba e inyecta su verificador. El servidor escucha en 127.0.0.1:4190. El arranque con npm start requiere la configuración OIDC y TLS documentada abajo. El cliente nunca elige el titular de una consulta.
 
 El caso comprobó creación móvil, actualización automática en escritorio, reserva pendiente, reinicio del servicio, y denegación de lectura y escritura a una segunda identidad y al perfil anónimo. Se verificó en Chromium 158 sobre Linux x86-64 con PostgreSQL desechable del paquete de desarrollo 19. Para un destino real elegir una versión estable mantenida y repetir la suite. El build y las dependencias de Lite conservan su configuración.
 
@@ -37,12 +37,45 @@ cmp agenda.json resultado.json
 
 Se ensayó con una segunda base y con un clúster nuevo en otro puerto del mismo equipo. El SHA-256 de las tres exportaciones fue b832546c044111f239e7d0c6ca40f400da3b4e361568bce2a27cc6477752d9df. La restauración rechazó el destino ocupado. El formato v1 cubre la tabla personal_agenda, no configuración del sistema ni claves. Queda pendiente repetir en una máquina distinta.
 
-## Preparación de una instalación privada en Linux a costo cero
+## Inicio y cierre de sesión
 
-1. Identificar primero el recurso AWS existente que admite un proceso Node duradero y PostgreSQL con disco persistente. Comprobar en la cuenta región, arquitectura, memoria libre, disco, CPU, tráfico, dirección de red y copias, incluyendo el consumo de las otras apps y la vigencia de las cuotas gratuitas. Un sitio estático por sí solo no sirve como destino. Si AWS no cumple, aplicar las mismas comprobaciones a una VM OCI Always Free existente o elegible, incluyendo capacidad efectiva y volumen de arranque. Descartar servicios facturables, promociones y créditos. Una alerta presupuestaria por sí sola no garantiza costo cero.
-2. Construir en la arquitectura elegida con el lockfile y Node compatible. Distribuir dist, dist-domain, server.mjs, identity.mjs, store.mjs, backup.mjs y el paquete personal con sus dependencias de ejecución. Excluir el runner, navegadores y sesiones ficticias. Los artefactos JS/CSS son portables. Falta probar el runtime en ARM64 si corresponde.
-3. Antes de alojar, integrar y probar el verificador de sesión real del titular. Validar emisor, audiencia, expiración, firma y revocación. Configurar exactamente un sujeto estable. Implementar salida con invalidación de sesión y cookies Secure, HttpOnly y SameSite. Repetir los casos de acceso denegado y sesión caducada. Revisar idempotencia ante pérdida de respuesta. Mantener cerrado el acceso mientras falte un control.
-4. En el destino autorizado, preparar servicio sin privilegios y base propia en socket local, acceso mínimo y secretos fuera del repositorio. Usar un canal privado disponible en **ambos dispositivos** y HTTPS. Antes de habilitar proxy implementar origen HTTPS canónico explícito para validar Host/Origin y POST. La versión de desarrollo exige el origen loopback. Evitar cabeceras de identidad suministradas por el navegador. Mantener cerrados los puertos de la API y PostgreSQL al exterior.
-5. Ensayar copia cifrada fuera de la VM, restaurar en otro equipo y probar acceso del titular, tarea y reserva después de reiniciar. Registrar retención, espacio máximo, versión y recuperación. Verificar en teléfono y computadora reales. Ante mezcla de datos, pérdida o costo incierto, detener el servicio, preservar la base y volver a la versión aprobada tras probar compatibilidad de la copia.
+Usa el cliente público OIDC de código de autorización de [openid-client 6](https://github.com/panva/openid-client/tree/v6.9.1). El emisor debe anunciar S256, admitir un cliente público con token_endpoint_auth_method=none y registrar exactamente APP_ORIGIN/auth/callback. Cada intento almacena en el servidor su estado, nonce y verificador PKCE durante cinco minutos. La biblioteca valida el intercambio y la firma del ID token. Solo el par exacto de emisor y sujeto configurado puede abrir una sesión.
 
-La única intervención de infraestructura solicitada para evaluar viabilidad es identificar el recurso existente y consultar sus cuotas restantes, sin entregar secretos. No se ha verificado ningún plan ni se han creado recursos. El diseño no requiere comprar software. Si cómputo, almacenamiento, acceso privado o copias exceden las cuotas, mantener el candidato local.
+El servidor requiere APP_ORIGIN (origen HTTPS sin barra final), OIDC_ISSUER (identificador exacto del emisor), OIDC_CLIENT_ID, OIDC_OWNER_SUB y archivos TLS_CERT_FILE y TLS_KEY_FILE. APP_PORT selecciona el puerto local. El proceso escucha siempre en 127.0.0.1. Conservar las variables PG* del ensayo local. Instalar dependencias de ejecución con npm ci --omit=dev después del build. Incluir oidc.mjs en la distribución. npm start falla si falta la configuración esencial.
+
+Las cookies opacas de la aplicación son Secure, HttpOnly y SameSite=Lax. Cada sesión caduca al vencer el ID token o al cumplirse una hora, lo que ocurra antes. Cerrar sesión invalida esa sesión de TaskFlow en el servidor. El emisor conserva su propia sesión SSO y la otra computadora conserva la suya. Reiniciar el proceso invalida todas las sesiones de TaskFlow. Esta versión admite un solo proceso. No hay refresh tokens ni revocación remota iniciada por el emisor.
+
+### Ensayo OIDC en Chromium
+
+Desde saas/personal con las dependencias de desarrollo, un PostgreSQL local desechable configurado y Chromium instalado, ejecutar en bash:
+
+```sh
+npm run build
+tlsdir=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+  -keyout "$tlsdir/test.key" -out "$tlsdir/test.crt"
+NODE_ENV=test TLS_CERT_FILE="$tlsdir/test.crt" TLS_KEY_FILE="$tlsdir/test.key" \
+  NODE_EXTRA_CA_CERTS="$tlsdir/test.crt" node oidc-check.mjs
+```
+
+El emisor ficticio usa oidc-provider como dependencia de desarrollo. La prueba limita la navegación a los dos orígenes locales y acepta en Chromium la clave pública del certificado efímero. Los puertos de la app y del emisor son 4290 y 4291. Eliminar el directorio temporal al terminar. El caso comprueba denegación sin sesión, otra identidad, creación y lectura entre dos perfiles del titular, cierre de sesión, reinicio y recuperación de datos tras identificarse otra vez. El runner anterior de desarrollo continúa disponible para probar las reservas.
+
+## Destino gratuito pendiente
+
+La [guía de NuevaMente](https://github.com/LeandroMelchiori/nuevamente-g10-latam-equipo21/blob/main/deploy/oci/README.md) documenta una VM OCI ARM64 de 1 OCPU, 6 GB y volumen de 50 GB con Traefik compartido. Verificar su existencia y capacidad **actuales** antes de decidir. Desde una sesión de administración ya autorizada, las consultas de solo lectura son:
+
+```sh
+uname -m
+uptime
+free -h
+df -h
+docker stats --no-stream
+docker compose ls
+docker network ls
+ss -lnt
+```
+
+Revisar también picos habituales, espacio para PostgreSQL y copias, disponibilidad de acceso privado desde ambos dispositivos y cuotas de cómputo, volúmenes, red y copias fuera de la VM. AWS existente es otra opción si cumple a costo cero. Evitar créditos promocionales y cualquier recurso con cargo. La elección queda abierta.
+
+Antes de desplegar: validar el cliente registrado con el emisor elegido, probar en ARM64 y resolver cómo Traefik llega al proceso ligado a loopback conservando el Host canónico y TLS. Mantener PostgreSQL privado, usar un proyecto separado y reutilizar el proxy existente. Probar restauración cifrada fuera de la VM, idempotencia ante respuesta perdida y acceso desde dispositivos físicos. Ante pérdida de datos o costo incierto detener el servicio y preservar la base. Esta revisión se ensayó únicamente en el entorno local.

@@ -5,6 +5,9 @@ async function api(method, args = []) {
     body: method === 'read' ? undefined : JSON.stringify(args),
     cache:'no-store'
   });
+  if (response.status === 403 && document.querySelector('form[action="/auth/logout"]')) {
+    location.replace('/');
+  }
   if (!response.ok) throw new Error(response.status === 403 ? 'Acceso restringido' : 'No se pudo realizar la operación. Volvé a consultar la agenda.');
   return response.json();
 }
@@ -97,7 +100,7 @@ function open(task) {
 $('fields').oninput=reset;
 $('create').onclick=()=>open(null);
 $('cancel').onclick=()=>dialog.close();
-document.querySelector('form').onsubmit=async event=>{
+dialog.querySelector('form').onsubmit=async event=>{
   event.preventDefault();
   $('submit').disabled=true;
   try {
@@ -133,3 +136,5 @@ document.querySelector('form').onsubmit=async event=>{
 render();
 
 setInterval(render, 1500);
+
+window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});

@@ -1,20 +1,30 @@
 import http from 'node:http';
+import https from 'node:https';
+import {configuration,authentication} from './oidc.mjs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve,extname,sep} from 'node:path';
 import {ownerFor} from './identity.mjs';
 import {openPool,init,operate} from './store.mjs';
 
-export async function start({verifySession,allowed,port=4190}={}) {
-  const origin='http://127.0.0.1:'+port;
+export async function start({verifySession,allowed,port=4190,tls,auth,origin='http://127.0.0.1:'+port}={}) {
+  if(!tls && process.env.NODE_ENV!=='development') throw Error('TLS obligatorio');
   const root=fileURLToPath(new URL('./dist/',import.meta.url));
   const pool=openPool();
   await init(pool);
-  const server=http.createServer(async(req,res)=>{
+  const handler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     const fail=code=>{res.writeHead(code);res.end();};
     try {
       if(req.headers.host!==new URL(origin).host) return fail(400);
+      const url=new URL(req.url,origin);
+      if(url.origin!==origin) return fail(400);
+      res.setHeader('Referrer-Policy','strict-origin');
+      if(auth && url.pathname.startsWith('/auth/')) return await auth.handle(req,res,url);
+      if(auth && url.pathname==='/' && !verifySession(req)) {
+        res.setHeader('Content-Type','text/html; charset=utf-8');
+        return res.end('<html lang="es"><title>TaskFlow personal</title><main><h1>TaskFlow personal</h1><a href="/auth/login">Iniciar sesión</a></main></html>');
+      }
       if(req.url.startsWith('/api/')) {
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
@@ -40,10 +50,25 @@ export async function start({verifySession,allowed,port=4190}={}) {
       if(!file.startsWith(resolve(root)+sep)) return fail(404);
       const content=await readFile(file);
       res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript'})[extname(file)] || 'application/octet-stream');
+      if(auth && path==='/') {
+        return res.end(content.toString().replace('</header>','<form action="/auth/logout" method="post"><button>Cerrar sesión</button></form></header>'));
+      }
       res.end(content);
     } catch {fail(400);}
-  });
+  };
+  const server=tls ? https.createServer(tls,handler) : http.createServer(handler);
+  const sockets=new Set();
+  server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));});
   await new Promise((ok,no)=>server.once('error',no).listen(port,'127.0.0.1',ok));
-  return async()=>{await new Promise(ok=>server.close(ok));await pool.end();};
+  return async()=>{
+    const closed=new Promise(ok=>server.close(ok));
+    for(const socket of sockets) socket.destroy();
+    await closed;
+    await pool.end();
+  };
 }
-if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) await start();
+if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  const options=await configuration(process.env);
+  const auth=authentication(options);
+  await start({...options,auth,verifySession:auth.verifySession});
+}
