@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoy · TaskFlow</title><link rel="stylesheet" href="/style.css">
+<header><div class="brand"><b aria-hidden="true">✓</b> TaskFlow</div><button id="theme">Modo oscuro</button></header>
+<main><div class="lead"><div><p class="date">Martes · 15 de diciembre · UTC</p><h1>Hoy</h1></div><button class="primary" id="create" disabled>＋ Crear</button></div>
+<div class="layout"><section><h2>Próximo bloque reservado</h2><div id="event"></div></section>
+<section><h2>Mis tareas</h2><ul id="list"></ul><p id="empty" hidden>Todavía no tenés tareas para hoy.</p></section></div>
+<div class="feedback"><button id="session">Abrir sesión de prueba</button> <span role="status" id="status"></span></div></main>
+<dialog aria-labelledby="title"><form><h2 id="title"></h2>
+<label id="nameField">Nombre<input id="name" maxlength="200" required></label>
+<div id="hours"><label>Inicio de hoy<input type="time" id="start" required value="09:00"></label>
+<label>Fin de hoy<input type="time" id="end" required value="09:30"></label></div>
+<p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancelar</button><button class="primary" id="confirm"></button></footer></form></dialog>
+<script src="/app.js"></script></html>
