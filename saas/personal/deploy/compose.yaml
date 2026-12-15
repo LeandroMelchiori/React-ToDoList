@@ -1,0 +1,83 @@
+name: taskflow-personal
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "5m", max-file: "2"}
+services:
+  db:
+    image: postgres:17-bookworm
+    platform: linux/arm64
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    cpus: 0.25
+    command: ["postgres", "-c", "listen_addresses=", "-c", "shared_buffers=32MB", "-c", "max_connections=16"]
+    environment:
+      POSTGRES_DB: taskflow
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+    secrets: [db_admin_password, app_db_password]
+    volumes:
+      - data:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-taskflow.sh:ro
+    networks: [database]
+    labels: {traefik.enable: "false"}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h /var/run/postgresql -d taskflow -U taskflow_app"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+      start_period: 40s
+  app:
+    image: taskflow-personal:${RELEASE_TAG:?revision requerida}
+    platform: linux/arm64
+    build:
+      context: ../../..
+      dockerfile: saas/personal/deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    logging: *logging
+    mem_limit: 256m
+    cpus: 0.35
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: https://${TASKFLOW_HOST:?host requerido}
+      TASKFLOW_PROXY_IP: ${TRAEFIK_IPV4:?IP del proxy requerida}
+      OIDC_ISSUER: ${OIDC_ISSUER:?emisor requerido}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?cliente requerido}
+      OIDC_OWNER_SUB: ${OIDC_OWNER_SUB:?titular requerido}
+      PGHOST: /var/run/postgresql
+      PGDATABASE: taskflow
+      PGUSER: taskflow_app
+      PGPASSWORD_FILE: /run/secrets/app_db_password
+    secrets: [app_db_password]
+    volumes: [socket:/var/run/postgresql:ro]
+    networks: [edge]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:?red existente requerida}
+      traefik.http.routers.taskflow-personal.rule: Host(`${TASKFLOW_HOST}`)
+      traefik.http.routers.taskflow-personal.entrypoints: websecure
+      traefik.http.routers.taskflow-personal.tls: "true"
+      traefik.http.routers.taskflow-personal.service: taskflow-personal
+      traefik.http.routers.taskflow-personal.middlewares: taskflow-personal-private
+      traefik.http.middlewares.taskflow-personal-private.ipallowlist.sourcerange: ${PRIVATE_SOURCE_CIDRS:?origenes privados requeridos}
+      traefik.http.services.taskflow-personal.loadbalancer.server.port: "4190"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4190/readyz').then(r=>process.exit(r.status===204?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+networks:
+  edge: {external: true, name: "${TRAEFIK_NETWORK}"}
+  database: {internal: true}
+volumes: {data: {}, socket: {}}
+secrets:
+  db_admin_password: {file: "${DB_ADMIN_PASSWORD_FILE:?ruta requerida}"}
+  app_db_password: {file: "${APP_DB_PASSWORD_FILE:?ruta requerida}"}

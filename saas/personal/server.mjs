@@ -1,3 +1,4 @@
+import {trustedIngress,probe} from './ingress.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import {configuration,authentication} from './oidc.mjs';
@@ -7,8 +8,9 @@ import {resolve,extname,sep} from 'node:path';
 import {ownerFor} from './identity.mjs';
 import {openPool,init,operate} from './store.mjs';
 
-export async function start({verifySession,allowed,port=4190,tls,auth,origin='http://127.0.0.1:'+port}={}) {
-  if(!tls && process.env.NODE_ENV!=='development') throw Error('TLS obligatorio');
+export async function start({verifySession,allowed,port=4190,tls,auth,proxy,listenAddress=proxy ? '0.0.0.0' : '127.0.0.1',origin='http://127.0.0.1:'+port}={}) {
+  if(proxy && (!auth || !verifySession || !origin.startsWith('https://'))) throw Error('Ingreso HTTPS autenticado obligatorio');
+  if(!proxy && !tls && process.env.NODE_ENV!=='development') throw Error('TLS obligatorio');
   const root=fileURLToPath(new URL('./dist/',import.meta.url));
   const pool=openPool();
   await init(pool);
@@ -16,6 +18,8 @@ export async function start({verifySession,allowed,port=4190,tls,auth,origin='ht
     res.setHeader('Cache-Control','no-store');
     const fail=code=>{res.writeHead(code);res.end();};
     try {
+      if(await probe(req,res,pool)) return;
+      if(!trustedIngress(req,proxy)) return fail(403);
       if(req.headers.host!==new URL(origin).host) return fail(400);
       const url=new URL(req.url,origin);
       if(url.origin!==origin) return fail(400);
@@ -59,7 +63,7 @@ export async function start({verifySession,allowed,port=4190,tls,auth,origin='ht
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);
   const sockets=new Set();
   server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));});
-  await new Promise((ok,no)=>server.once('error',no).listen(port,'127.0.0.1',ok));
+  await new Promise((ok,no)=>server.once('error',no).listen(port,listenAddress,ok));
   return async()=>{
     const closed=new Promise(ok=>server.close(ok));
     for(const socket of sockets) socket.destroy();

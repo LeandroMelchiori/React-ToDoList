@@ -2,6 +2,8 @@ import * as oidc from 'openid-client';
 import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 
+import {proxyAddress} from './ingress.mjs';
+
 const flowCookie='__Host-taskflow-flow';
 const sessionCookie='__Host-taskflow-session';
 const cookie=(name,value,seconds)=>name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+seconds;
@@ -20,19 +22,22 @@ function httpsURL(value) {
   return url;
 }
 export async function configuration(env) {
-  for(const key of ['APP_ORIGIN','OIDC_ISSUER','OIDC_CLIENT_ID','OIDC_OWNER_SUB','TLS_CERT_FILE','TLS_KEY_FILE'])
+  const proxy=proxyAddress(env);
+  const required=['APP_ORIGIN','OIDC_ISSUER','OIDC_CLIENT_ID','OIDC_OWNER_SUB'];
+  if(!proxy) required.push('TLS_CERT_FILE','TLS_KEY_FILE');
+  for(const key of required)
     if(!env[key]?.trim()) throw Error('Falta '+key);
   const origin=httpsURL(env.APP_ORIGIN).origin;
   if(env.APP_ORIGIN!==origin) throw Error('APP_ORIGIN debe ser un origen sin ruta');
   const issuer=httpsURL(env.OIDC_ISSUER);
   const port=Number(env.APP_PORT || 4190);
   if(!Number.isInteger(port) || port<1 || port>65535) throw Error('APP_PORT inválido');
-  const tls={cert:await readFile(env.TLS_CERT_FILE),key:await readFile(env.TLS_KEY_FILE)};
+  const tls=proxy ? undefined : {cert:await readFile(env.TLS_CERT_FILE),key:await readFile(env.TLS_KEY_FILE)};
   const config=await oidc.discovery(issuer,env.OIDC_CLIENT_ID,{token_endpoint_auth_method:'none'},oidc.None());
   if(config.serverMetadata().issuer!==env.OIDC_ISSUER || !config.serverMetadata().supportsPKCE())
     throw Error('El emisor debe coincidir y anunciar PKCE S256');
   oidc.enableNonRepudiationChecks(config);
-  return {origin,port,tls,allowed:{issuer:env.OIDC_ISSUER,subject:env.OIDC_OWNER_SUB},config};
+  return {origin,port,tls,proxy,allowed:{issuer:env.OIDC_ISSUER,subject:env.OIDC_OWNER_SUB},config};
 }
 
 // Single process. Restart intentionally revokes outstanding sessions and login attempts.
