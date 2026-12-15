@@ -11,13 +11,14 @@ export interface Agenda {
   reserve(id:string, request:Request, slot:Slot): Promise<void>;
 }
 
-const today = '2026-12-15';
-const lastDay = '2026-12-16';
+type Window = {today:string; lastDay:string; earliest:string; events:AgendaView['events']};
+const fixture:Window = {today:'2026-12-15',lastDay:'2026-12-16',earliest:'00:00',
+  events:[{title:'Reunión de diseño',date:'2026-12-15',startTime:'10:00',endTime:'10:30'}]};
 const clock = (minutes:number) => [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
 
-export function memoryAgenda(): Agenda {
-  const tasks = [createTodo('Enviar propuesta', {dueDate:today})];
-  const events = [{title:'Reunión de diseño',date:today,startTime:'10:00',endTime:'10:30'}];
+export function memoryAgenda(savedTasks?: Todo[], window:Window=fixture): Agenda {
+  const {today,lastDay,earliest,events}=window;
+  const tasks = savedTasks ?? [createTodo('Enviar propuesta', {dueDate:today})];
   function pending(id:string) {
     const task = tasks.find(t=>t.id === id && !t.completed);
     if (!task) throw new Error('La tarea ya no está pendiente.');
@@ -33,6 +34,7 @@ export function memoryAgenda(): Agenda {
       if (date > deadline) continue;
       for (let t=540; t+duration<=720; t+=30) {
         const startTime=clock(t), endTime=clock(t+duration);
+        if (date===today && startTime<earliest) continue;
         if (busy.every(b=>b.date !== date || endTime <= b.startTime || startTime >= b.endTime))
           options.push({date,startTime,endTime});
       }
