@@ -12,6 +12,9 @@ if(process.env.NODE_ENV!=='test') throw Error('Solo para pruebas locales');
 const issuer='https://127.0.0.1:4291', origin='https://localhost:4290';
 const env={...process.env,OIDC_ISSUER:issuer,OIDC_CLIENT_ID:'taskflow-local',APP_PORT:'4290',
   OIDC_OWNER_SUB:'titular-ficticio',APP_ORIGIN:origin};
+// The optional fixture terminates TLS in a separate, local Traefik process.
+const behindProxy=process.argv.includes('--behind-proxy');
+if(behindProxy) Object.assign(env,{NODE_ENV:'production',TASKFLOW_PROXY_IP:'127.0.0.1',APP_PORT:'4292'});
 const incomplete=spawnSync(process.execPath,['server.mjs'],{env:{...env,OIDC_OWNER_SUB:''},encoding:'utf8',timeout:5000});
 assert.equal(incomplete.status,1);
 assert.match(incomplete.stderr,/Falta OIDC_OWNER_SUB/);
@@ -32,7 +35,7 @@ try {
   async function boot() {
     const options=await configuration(env);
     const auth=authentication(options);
-    return start({...options,auth,verifySession:auth.verifySession});
+    return start({...options,listenAddress:'127.0.0.1',auth,verifySession:auth.verifySession});
   }
   stop=await boot();
   browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,

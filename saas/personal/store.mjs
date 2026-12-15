@@ -1,10 +1,13 @@
+import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import { memoryAgenda } from './dist-domain/agenda.js';
 
 export function openPool() {
   const host=process.env.PGHOST;
   if (host!=='127.0.0.1' && !host?.startsWith('/')) throw Error('Usar PostgreSQL local');
-  return new pg.Pool({host, max:4});
+  const file=process.env.PGPASSWORD_FILE;
+  const password=file ? async()=>(await readFile(file,'utf8')).trimEnd() : undefined;
+  return new pg.Pool({host,password,max:4,connectionTimeoutMillis:3000});
 }
 export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
