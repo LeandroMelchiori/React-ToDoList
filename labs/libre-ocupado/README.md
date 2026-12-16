@@ -5,3 +5,11 @@ Desde la raíz, instalar las dependencias con `npm ci` y el navegador con `npx p
 El runner fija la identidad de cada contexto de Chromium y presenta el HTML localmente. El permiso y la agenda ficticia viven en memoria y se descartan al cerrar. La proyección recorta y une los bloques dentro de una única franja UTC acordada y calcula sus huecos. Cada tramo lleva inicio, fin y estado. El identificador de invitación sirve para que una aceptación anterior no active una invitación nueva.
 
 La revocación impide inmediatamente lecturas nuevas y actualiza las páginas abiertas del ensayo. Una respuesta iniciada antes de la revocación se descarta al llegar. El laboratorio no puede retirar información ya vista o copiada. Quedan pendientes la persistencia de permisos, el transporte de invalidaciones entre dispositivos y una validación con sesiones de producción. La beta personal no importa este laboratorio.
+
+## Grupo y reunión
+
+Ejecutá `node labs/libre-ocupado/equipo-demo.mjs --demo` para abrir los perfiles de Ana, Bruno y Carla. Ana invita a ambos al grupo. Cada destinatario acepta en su ventana. Ana puede revocar una invitación o membresía. Entrar al grupo no concede acceso a la agenda de sus integrantes.
+
+Una vez aceptadas ambas invitaciones, Ana puede proponer la reunión ficticia de 10:00 a 10:30 UTC. Proponer cuenta como su aceptación. Cuando aceptan Bruno y Carla, se comprueba otra vez el intervalo en las tres agendas antes de reservar. Una invitación nueva no recupera votos de una membresía revocada.
+
+Sin `--demo`, el runner verifica los roles y las propuestas en escritorio y móvil. Usa una única propuesta activa, una franja UTC fija y un reloj de prueba controlado; el ensayo avanza cinco minutos para verificar la caducidad. Las membresías, propuestas y reservas se pierden al cerrar. La escritura simultánea entre procesos, la persistencia transaccional y la entrega de revocaciones tras desconexiones requieren pruebas con almacenamiento y transporte reales.
