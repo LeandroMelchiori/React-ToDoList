@@ -47,7 +47,7 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
   const today=now.toZonedDateTimeISO(timeZone).toPlainDate();
   const lastDay=today.add({days:6});
   function pending(id) {
-    const task=tasks.find(item=>item.id===id && !item.completed);
+    const task=tasks.find(item=>item.id===id && !item.completed && !item.archivedAt);
     if(!task) throw Error('La tarea ya no está pendiente.');
     return task;
   }
@@ -85,8 +85,36 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
       }
       task.followUpDate=date;
     },
+    review(id,action) {
+      const task=pending(id);
+      if(action==='complete') {task.completed=true; task.completedAt=now.toString();}
+      else if(action==='unschedule') {task.timeBlocks=[]; task.dueDate=null; task.followUpDate=null;}
+      else if(action==='archive') {
+        task.archivedAt=now.toString();
+        task.timeBlocks=task.timeBlocks.filter(b=>storedInterval(b).end.epochMilliseconds<=now.epochMilliseconds);
+      } else throw Error('Acción desconocida');
+    },
     read() {
-      return {today:today.toString(),lastDay:lastDay.toString(),timeZone,
+      const first=today.subtract({days:today.dayOfWeek-1});
+      const next=first.add({weeks:1});
+      const begin=first.toZonedDateTime(timeZone).epochMilliseconds;
+      const end=next.toZonedDateTime(timeZone).epochMilliseconds;
+      const week={first:first.toString(),last:next.subtract({days:1}).toString(),planned:[],done:[],unplaced:[]};
+      for(const task of tasks) {
+        if(task.timeBlocks.some(block=>{
+          const b=storedInterval(block);
+          return b.start.epochMilliseconds<end && b.end.epochMilliseconds>begin;
+        })) week.planned.push(task.id);
+        if(task.completed && task.completedAt) {
+          // Old imports may have a floating timestamp with no known instant.
+          let instant;
+          try {instant=Temporal.Instant.from(task.completedAt).epochMilliseconds;} catch {}
+          if(instant>=begin && instant<end) week.done.push(task.id);
+        }
+        if(!task.archivedAt && !task.completed && !(task.followUpDate>today.toString()) && !task.timeBlocks.length)
+          week.unplaced.push(task.id);
+      }
+      return {week,today:today.toString(),lastDay:lastDay.toString(),timeZone,
         localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:[],
         tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
@@ -208,7 +236,7 @@ export async function operate(pool,owner,method,args,options) {
     const agenda=personalAgenda(tasks,options);
     const importing=method==='previewLite' || method==='confirmLite';
     const result=importing ? await importLite(method,args,tasks,owner) : await agenda[method](...args);
-    if (method==='create' || method==='reserve' || method==='followUp' || (method==='confirmLite' && result.added>0))
+    if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
     return result ?? null;

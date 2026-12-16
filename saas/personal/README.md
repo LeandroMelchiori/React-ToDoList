@@ -106,3 +106,11 @@ Con los requisitos del ensayo personal y una base PostgreSQL ficticia, ejecutar 
 ### En espera
 
 En Hoy, abrir **Opciones → En espera** y elegir una fecha local futura. La sección plegable permite cambiar el seguimiento o volver antes a Hoy. Al llegar el día en la zona de la agenda, la tarea reaparece pendiente en ambos dispositivos. Sus reservas existentes continúan ocupando su horario. Con los mismos requisitos del ensayo personal, ejecutar NODE_ENV=development node local-demo.mjs --check-wait.
+
+### Revisión semanal personal
+
+En Hoy, abrí **Revisión semanal**. La semana va del lunes al domingo en la zona de la agenda. «Con reserva» cuenta tareas con un bloque que se superpone a la semana. «Realizadas» requiere una marca explícita de finalización dentro de la semana. Una tarea puede figurar en ambos grupos. «Sin lugar» reúne las pendientes sin bloque, incluido un vencimiento sin reserva. Se excluyen las archivadas y las que esperan seguimiento futuro.
+
+Reprogramar vuelve a validar la disponibilidad. Dejar sin fecha quita vencimiento, seguimiento y bloques. Archivar conserva los bloques terminados y libera los demás. Las cifras reflejan los datos actuales. La beta todavía carece de historial de reprogramaciones y de medición de horas trabajadas.
+
+Con PostgreSQL local y el entorno de desarrollo indicado arriba, ejecutá `npm run build` y `NODE_ENV=development node local-demo.mjs --check-week`. Usa una identidad ficticia distinta en cada corrida.

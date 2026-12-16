@@ -38,6 +38,7 @@ async function render() {
   try { nextView=await agenda.read(); }
   catch (problem) {
     if (token!==generation) return;
+    view=undefined; $('week').replaceChildren();
     $('connection').textContent=problem.message;
     $('tasks').replaceChildren(); $('event').replaceChildren(); $('waiting').replaceChildren(); $('waiting-section').hidden=true;
     $('create').disabled=true;
@@ -53,13 +54,14 @@ async function render() {
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
   view=nextView;
   $('date').textContent = view.today + ' · ' + view.timeZone;
-  const commitments = [...view.events,...view.tasks.filter(t=>!(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
+  const commitments = [...view.events,...view.tasks.filter(t=>!t.archivedAt && !(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
     .filter(b=>b.date<=view.today && (b.endDate>view.today || (b.endDate===view.today && b.endTime>view.localTime))).sort((a,b)=>a.startTime.localeCompare(b.startTime));
   const next = commitments[0];
   $('event').replaceChildren(...(next ? [node('strong',next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
   $('tasks').replaceChildren();
   $('waiting').replaceChildren();
   for (const t of view.tasks) {
+    if(t.archivedAt) continue;
     const waiting=t.followUpDate>view.today;
     const row = node('li','');
     row.append(node('strong',t.text),node('p',t.completed ? 'Completada' : 'Pendiente'));
@@ -91,6 +93,43 @@ async function render() {
   const count=$('waiting').children.length;
   $('waiting-section').hidden=!count;
   $('waiting-count').textContent='En espera ('+count+')';
+  renderWeek();
+}
+
+function renderWeek() {
+  const box=$('week'), week=view.week;
+  const expanded=new Set(Array.from(box.querySelectorAll('details[open]'),el=>el.dataset.key));
+  box.replaceChildren(node('p',week.first+' — '+week.last+' · '+view.timeZone));
+  for(const [key,label] of [['planned','Con reserva'],['done','Realizadas'],['unplaced','Sin lugar']]) {
+    const section=node('section','');
+    section.dataset.group=key;
+    section.append(node('h3',label+' ('+week[key].length+')'));
+    for(const id of week[key]) {
+      const task=view.tasks.find(t=>t.id===id);
+      const row=node('details','');
+      row.dataset.key=key+':'+id;
+      row.open=expanded.has(row.dataset.key);
+      row.append(node('summary',task.text));
+      if(key==='planned') for(const b of task.timeBlocks) row.append(node('p',b.date+' · '+b.startTime+'–'+b.endTime));
+      if(!task.completed && !task.archivedAt && !(task.followUpDate>view.today)) {
+        const book=node('button',task.timeBlocks.length ? 'Reprogramar':'Encontrar tiempo');
+        book.onclick=()=>open(task);
+        row.append(book);
+        for(const [action,title] of [['complete','Marcar realizada'],['unschedule','Dejar sin fecha'],['archive','Archivar']]) {
+          const button=node('button',title);
+          button.onclick=async()=>{
+            button.disabled=true;
+            try {await api('review',[id,action]); await render(); status.textContent='Revisión guardada';}
+            catch(problem) {status.textContent=problem.message;}
+            finally {button.disabled=false;}
+          };
+          row.append(button);
+        }
+      }
+      section.append(row);
+    }
+    box.append(section);
+  }
 }
 function field(title,input,id) {
   input.id=id;
