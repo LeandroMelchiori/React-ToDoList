@@ -33,7 +33,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['read','create','suggest','reserve','previewLite','confirmLite','followUp'].includes(method)) return fail(404);
+        if(!['read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
