@@ -203,6 +203,13 @@ test('offers a daily grid and a separate task tray on mobile in both themes', as
   await dialog.getByRole('checkbox', { name: 'Reservar de todos modos' }).check();
   await dialog.getByRole('button', { name: 'Reservar bloque' }).click();
   await expect(dialog).not.toBeVisible();
+  const trayButton = page.locator('.TodoAgenda-unscheduledList button[draggable="true"]').first();
+  await expect(trayButton).toBeVisible();
+  // The surface and its text must adopt the new theme in the same frame.
+  const transitions = await trayButton.evaluate(button => getComputedStyle(button).transitionProperty.split(',').map(name => name.trim()));
+  expect(transitions).not.toContain("all");
+  expect(transitions).not.toContain('background');
+  expect(transitions).not.toContain('background-color');
   await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
   await checkAccessibility(page);
   await page.screenshot({ path: testInfo.outputPath('planning-mobile-dark.png'), animations: 'disabled' });
