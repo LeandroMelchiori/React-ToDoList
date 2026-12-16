@@ -504,7 +504,9 @@ test('creates schedules from the week grid and warns about overlaps', async ({ p
   await expect(dialog.getByLabel('Primer dia')).toHaveValue(slotDate);
   await dialog.getByRole('textbox', { name: 'Nueva tarea' }).fill('Clase de algebra');
   await dialog.getByRole('button', { name: 'Agregar', exact: true }).click();
-  await expect(page.getByText('Clase de algebra')).toBeVisible();
+  const calendarEvents = page.locator('.TodoWeekCalendar-eventContent');
+  const algebraClass = calendarEvents.filter({ hasText: 'Clase de algebra' });
+  await expect(algebraClass).toBeVisible();
 
   await page.getByRole('button', { name: 'Crear nueva tarea' }).click();
   dialog = page.getByRole('dialog', { name: 'Crear tarea' });
@@ -523,8 +525,8 @@ test('creates schedules from the week grid and warns about overlaps', async ({ p
 
   const conflicts = page.getByRole('status', { name: 'Conflictos de horario' });
   await expect(conflicts).toContainText('1 conflicto de horario');
-  await expect(page.getByText('Clase de algebra')).toBeVisible();
-  await expect(page.getByText('Consulta de algebra')).toBeVisible();
+  await expect(algebraClass).toBeVisible();
+  await expect(calendarEvents.filter({ hasText: 'Consulta de algebra' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Conflicto de horario/ })).toHaveCount(2);
 });
 
