@@ -1,0 +1,45 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disponibilidad compartida</title><main><h1>Disponibilidad compartida</h1>
+<p id="contexto"></p><div id="panel" aria-live="polite"></div></main>
+<script>
+const panel=document.querySelector('#panel');
+let revision=0;
+function agregar(tag,texto) {
+  const el=document.createElement(tag);
+  el.textContent=texto;
+  panel.append(el);
+  return el;
+}
+function boton(texto,accion,valor) {
+  agregar('button',texto).onclick=async()=>{
+    ++revision;
+    panel.replaceChildren();
+    try {await window.actuar(accion,valor);}
+    catch {agregar('p','Operación no disponible');}
+    await actualizar();
+  };
+}
+async function actualizar() {
+  const turno=++revision;
+  panel.replaceChildren();
+  try {
+    const {titular,estado,invitacion,intervalos,ventana}=await window.leer();
+    if (turno!==revision) return;
+    document.querySelector('#contexto').textContent=ventana ? 'Agenda de Ana · '+ventana : '';
+    if (titular) {
+      agregar('p',estado==='cerrado'?'Disponibilidad privada':estado==='invitado'?'Invitación pendiente':'Compartido con Bruno');
+      if (estado==='cerrado') boton('Invitar a Bruno','invitar','Bruno');
+      else boton('Revocar acceso','revocar');
+    } else if (estado==='invitado') {
+      agregar('p','Ana te invita a consultar su disponibilidad en esta franja.');
+      boton('Aceptar invitación','aceptar',invitacion);
+    } else if (intervalos) {
+      for (const i of intervalos) agregar('p',i.inicio+'–'+i.fin+' · '+i.estado);
+    } else agregar('p','Sin acceso compartido');
+  } catch {
+    if (turno===revision) agregar('p','Disponibilidad no disponible');
+  }
+}
+window.actualizar=actualizar;
+actualizar();
+</script></html>

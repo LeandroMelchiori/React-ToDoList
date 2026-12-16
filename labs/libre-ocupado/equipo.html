@@ -1,0 +1,49 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grupo privado</title><main><h1>Grupo privado</h1><section id="panel" aria-live="polite"></section></main>
+<script>
+const panel=document.querySelector('#panel');
+let version=0, ultima;
+function texto(tag,valor) {
+  const el=document.createElement(tag);
+  el.textContent=valor;
+  panel.append(el);
+  return el;
+}
+function boton(etiqueta,accion,valor) {
+  texto('button',etiqueta).onclick=async()=>{
+    try {await window.operar(accion,valor);}
+    finally {await actualizar();}
+  };
+}
+async function actualizar() {
+  const turno=++version;
+  let vista;
+  try {vista=await window.consultar();}
+  catch {
+    if(turno===version) {ultima=undefined; panel.replaceChildren(); texto('p','Vista no disponible');}
+    return;
+  }
+  if(turno!==version) return;
+  const actual=JSON.stringify(vista);
+  if(actual===ultima) return;
+  ultima=actual;
+  panel.replaceChildren();
+  texto('p',vista.rol);
+  if(vista.rol==='Invitado') boton('Aceptar invitación','unirse',vista.invitacion);
+  const reunion=vista.reunion;
+  if(reunion?.puedeProponer) boton('Proponer reunión','proponer');
+  if(reunion?.estado) {
+    texto('p','14 julio · 10:00–10:30 UTC · '+reunion.estado);
+    texto('p',reunion.aceptadas+' de 3 aceptaciones');
+    if(reunion.puedeAceptar) boton('Aceptar reunión','confirmar',reunion.id);
+  }
+  for(const persona of vista.personas??[]) {
+    texto('p',persona.nombre+' · '+persona.estado);
+    if(persona.estado==='Sin acceso') boton('Invitar a '+persona.nombre,'invitar',persona.nombre);
+    else boton('Revocar a '+persona.nombre,'revocar',persona.nombre);
+  }
+}
+window.actualizar=actualizar;
+setInterval(actualizar,1000);
+actualizar();
+</script></html>
