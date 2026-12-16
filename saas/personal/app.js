@@ -25,7 +25,7 @@ const $ = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
 const status = $('notice');
 const error = document.querySelector('[role=alert]');
-let view;
+let view, schedulingFollowUp=false;
 let generation=0, selected, options = [];
 function node(tag,content) {
   const el = document.createElement(tag);
@@ -39,7 +39,7 @@ async function render() {
   catch (problem) {
     if (token!==generation) return;
     $('connection').textContent=problem.message;
-    $('tasks').replaceChildren(); $('event').replaceChildren();
+    $('tasks').replaceChildren(); $('event').replaceChildren(); $('waiting').replaceChildren(); $('waiting-section').hidden=true;
     $('create').disabled=true;
     $('import-open').disabled=true;
     if ($('import-dialog').open) $('import-dialog').close();
@@ -53,21 +53,44 @@ async function render() {
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
   view=nextView;
   $('date').textContent = view.today + ' · ' + view.timeZone;
-  const commitments = [...view.events,...view.tasks.flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
+  const commitments = [...view.events,...view.tasks.filter(t=>!(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
     .filter(b=>b.date<=view.today && (b.endDate>view.today || (b.endDate===view.today && b.endTime>view.localTime))).sort((a,b)=>a.startTime.localeCompare(b.startTime));
   const next = commitments[0];
   $('event').replaceChildren(...(next ? [node('strong',next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
   $('tasks').replaceChildren();
+  $('waiting').replaceChildren();
   for (const t of view.tasks) {
+    const waiting=t.followUpDate>view.today;
     const row = node('li','');
     row.append(node('strong',t.text),node('p',t.completed ? 'Completada' : 'Pendiente'));
+    if (t.followUpDate) row.append(node('p','Seguimiento · '+t.followUpDate));
     if (t.dueDate) row.append(node('p','Vence '+t.dueDate));
     for (const b of t.timeBlocks) row.append(node('p','Reservado · '+b.date+' · '+b.startTime+'–'+(b.endDate!==b.date ? b.endDate+' · ' : '')+b.endTime));
     const action = node('button','Encontrar tiempo');
     action.onclick = ()=>open(t);
-    if (!t.completed) row.append(action);
-    $('tasks').append(row);
+    row.dataset.taskId=t.id;
+    if (!t.completed && !waiting) row.append(action);
+    if (!t.completed) {
+      const more=node('details','');
+      more.append(node('summary','Opciones'));
+      const follow=node('button',waiting ? 'Cambiar seguimiento' : 'En espera');
+      follow.onclick=()=>openFollowUp(t);
+      more.append(follow);
+      if(waiting) {
+        const resume=node('button','Volver a Hoy');
+        resume.onclick=async()=>{
+          try {await api('followUp',[t.id,null]);await render();}
+          catch(problem) {status.textContent=problem.message;}
+        };
+        more.append(resume);
+      }
+      row.append(more);
+    }
+    $(waiting ? 'waiting' : 'tasks').append(row);
   }
+  const count=$('waiting').children.length;
+  $('waiting-section').hidden=!count;
+  $('waiting-count').textContent='En espera ('+count+')';
 }
 function field(title,input,id) {
   input.id=id;
@@ -82,7 +105,23 @@ function reset() {
   error.textContent='';
   $('submit').textContent=selected ? 'Buscar huecos' : 'Crear tarea';
 }
+function openFollowUp(task) {
+  open(task);
+  schedulingFollowUp=true;
+  $('title').textContent='En espera · '+task.text;
+  $('fields').replaceChildren();
+  const date=node('input','');
+  date.type='date';
+  const tomorrow=new Date(view.today+'T12:00:00Z');
+  tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+  date.min=tomorrow.toISOString().slice(0,10);
+  date.value=task.followUpDate>=date.min ? task.followUpDate : date.min;
+  field('Fecha de seguimiento',date,'follow-date');
+  $('submit').textContent='Guardar seguimiento';
+  date.focus();
+}
 function open(task) {
+  schedulingFollowUp=false;
   selected=task;
   reset();
   $('fields').replaceChildren();
@@ -110,7 +149,7 @@ function open(task) {
   dialog.showModal();
   $(task ? 'duration':'name').focus();
 }
-$('fields').oninput=reset;
+$('fields').oninput=()=>{if(!schedulingFollowUp) reset();};
 $('create').onclick=()=>open(null);
 $('cancel').onclick=()=>dialog.close();
 dialog.querySelector('form').onsubmit=async event=>{
@@ -118,7 +157,8 @@ dialog.querySelector('form').onsubmit=async event=>{
   $('submit').disabled=true;
   try {
     let focusId=selected?.id;
-    if (!selected) focusId=await agenda.create($('name').value);
+    if (schedulingFollowUp) await api('followUp',[selected.id,$('follow-date').value]);
+    else if (!selected) focusId=await agenda.create($('name').value);
     else {
       const request={duration:Number($('duration').value),deadline:$('deadline').value,from:$('from').value,until:$('until').value};
       if(request.from>=request.until) throw Error('Elegí un horario final posterior al inicial.');
@@ -141,10 +181,11 @@ dialog.querySelector('form').onsubmit=async event=>{
       await agenda.reserve(selected.id,request,options[Number(document.querySelector('input[name=slot]:checked').value)]);
     }
     dialog.close();
-    status.textContent=selected ? 'Bloque reservado. La tarea sigue pendiente.' : 'Tarea creada.';
+    status.textContent=schedulingFollowUp ? 'Seguimiento guardado.' : selected ? 'Bloque reservado. La tarea sigue pendiente.' : 'Tarea creada.';
     await render();
-    $('tasks').children[view.tasks.findIndex(t=>t.id===focusId)]?.querySelector('button')?.focus();
-  } catch (problem) { reset(); error.textContent=problem.message; }
+    if(schedulingFollowUp) $('waiting-count').focus();
+    else document.querySelector('[data-task-id="'+CSS.escape(focusId)+'"] button')?.focus();
+  } catch (problem) { if(!schedulingFollowUp) reset(); error.textContent=problem.message; }
   finally { $('submit').disabled=false; }
 };
 render();

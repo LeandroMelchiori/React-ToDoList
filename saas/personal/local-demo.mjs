@@ -10,8 +10,10 @@ const other={issuer:'fixture.local',subject:'persona-2'};
 const sessions=new Map();
 const verifySession=async req=>sessions.get(req.headers.cookie?.match(/(?:^|; )fixture=([a-f0-9]+)(?:;|$)/)?.[1]);
 const origin='http://127.0.0.1:4190';
-const check=process.argv.includes('--check');
-const calendarOptions=check ? {clock:()=>new Date('2026-07-02T01:35:00Z'),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
+const waitingCheck=process.argv.includes('--check-wait');
+const check=waitingCheck || process.argv.includes('--check');
+let instant='2026-07-02T01:35:00Z';
+const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
 let browser;
 try {
@@ -32,6 +34,31 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(waitingCheck) {
+    const name='Esperar muestra '+randomBytes(4).toString('hex');
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill(name);
+    await mobile.getByLabel('Nombre').press('Enter');
+    const today=p=>p.locator('#tasks li').filter({hasText:name});
+    const waiting=p=>p.locator('#waiting li').filter({hasText:name});
+    await today(mobile).getByText('Opciones').click();
+    await today(mobile).getByRole('button',{name:'En espera'}).click();
+    await mobile.getByLabel('Fecha de seguimiento').fill('2026-07-03');
+    await mobile.getByRole('button',{name:'Guardar seguimiento'}).click();
+    await expect(today(mobile)).toHaveCount(0);
+    await desktop.locator('#waiting-count').click();
+    await expect(waiting(desktop)).toContainText('Seguimiento · 2026-07-03');
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    instant='2026-07-03T02:59:59Z';
+    await mobile.reload();
+    await expect(mobile.locator('#date')).toContainText('2026-07-02');
+    await expect(today(mobile)).toHaveCount(0);
+    instant='2026-07-03T03:00:00Z';
+    await expect(today(mobile)).toContainText('Pendiente');
+    await expect(today(desktop)).toContainText('Pendiente');
+    await expect(waiting(desktop)).toHaveCount(0);
+    console.log('PASS seguimiento, fecha elegida, persistencia, medianoche de Buenos Aires y dos perfiles.');
   } else {
     const name='Muestra '+randomBytes(4).toString('hex');
     const task=page=>page.getByRole('listitem').filter({has:page.getByText(name,{exact:true})});
