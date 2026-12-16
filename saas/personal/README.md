@@ -88,3 +88,17 @@ Hoy usa America/Argentina/Buenos_Aires. Se puede fijar otra zona IANA en el proc
 Las reservas antiguas de la beta se leen como UTC. La interfaz convierte sus instantes para mostrarlos; la exportación conserva los datos de origen. Para una nueva reserva que cruza medianoche UTC, endDate guarda la fecha UTC del extremo final. Un cambio de zona altera la presentación y mantiene el instante. Los horarios ambiguos, inexistentes o cuya duración real difiere al cruzar un cambio de hora quedan excluidos. El buscador no expande reglas de recurrencia ni importa agendas externas.
 
 Desde esta carpeta, ejecutar npm ci, npm run build y node --test local-calendar.test.mjs. Con PostgreSQL local de prueba vacío y Chromium, el ensayo NODE_ENV=development node local-demo.mjs --check usa un reloj fijo, dos perfiles, una reserva concurrente y un reinicio. Ejecutar el ensayo sobre una base nueva en cada corrida: las reservas persisten.
+
+## Importación opcional desde Lite
+
+En Hoy, elegir **Importar desde Lite**, seleccionar el JSON y revisar cada alta y omisión. Confirmar escribe el lote en una transacción del titular. Cancelar conserva ambas agendas. La aplicación necesita conexión; ante una respuesta perdida se puede volver a seleccionar el mismo archivo. El ID de origen por tablero permite reconocer altas anteriores y preservar modificaciones de la beta.
+
+Se admiten la lista exportada v1 con identificadores estables y el workspace taskflow-workspace v1/v2. La lista superior debe coincidir con el tablero activo. Se importa título, estado y vencimiento de tareas simples. Se omiten completas las filas con ID duplicado en el mismo tablero, título inválido, adjuntos, bloques sin zona, recurrencia u otros campos fuera del alcance. La vista previa muestra el motivo; pedidos, vistas y agrupación en tableros se informan por separado. Conservar el JSON original, especialmente cuando haya exclusiones. Tamaño máximo del archivo: 1 MiB.
+
+Con los requisitos del ensayo personal y una base PostgreSQL ficticia, ejecutar npm run build y NODE_ENV=development node import-check.mjs desde saas/personal. El test usa un titular aleatorio por corrida.
+
+## Cola del producto
+
+1. Beta personal: En espera con seguimiento local; luego revisión semanal con realización explícita, reprogramación y archivo.
+2. Equipo, en borradores independientes y desactivado para el titular: libre/ocupado por invitación revocable sin títulos, detalles ni notas; después grupos, miembros y roles; finalmente propuestas de reunión que solo reservan tras cumplirse la aceptación y revalidar disponibilidad. Probar aislamiento entre cuentas, revocación y colisiones con identidades ficticias.
+3. Nanami y su integración MCP quedan excluidos. Las capacidades MCP genéricas existentes quedan fuera de estos cambios. Cuentas públicas, cobros y conexiones a servicios reales requieren una decisión posterior.

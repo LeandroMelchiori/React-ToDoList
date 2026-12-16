@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {Temporal} from '@js-temporal/polyfill';
 import { memoryAgenda } from './dist-domain/agenda.js';
 
@@ -100,6 +102,94 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
   };
 }
 
+const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const stableId = value => typeof value === 'string' && value.trim() !== '' && value.length <= 200;
+const invalidBackup = () => {throw Object.assign(Error('Respaldo Lite inválido'),{code:'INVALID_BACKUP'});};
+
+function liteBoards(file) {
+  if (!record(file) || !Array.isArray(file.todos)) invalidBackup();
+  if (!file.kind && file.version===1 && !('boards' in file))
+    return [{id:'personal',name:'Personal',todos:file.todos}];
+  if (file.kind!=='taskflow-workspace' || ![1,2].includes(file.version) ||
+      !Array.isArray(file.boards) || !Array.isArray(file.savedViews) ||
+      (file.version===2 && !Array.isArray(file.orders))) invalidBackup();
+  const ids=new Set();
+  for (const board of file.boards) {
+    if (!record(board) || !stableId(board.id) || ids.has(board.id) || !Array.isArray(board.todos)) invalidBackup();
+    ids.add(board.id);
+  }
+  const active=file.boards.find(b=>b.id===file.activeBoardId);
+  if (!active || !isDeepStrictEqual(active.todos,file.todos)) invalidBackup();
+  return file.boards;
+}
+
+const neutralFields = {kind:'task',dateType:'due',priority:'medium',recurrence:'none',reminder:'none',
+  description:null,startDate:null,endDate:null,startTime:null,endTime:null,recurrenceEndDate:null,
+  recurrenceCount:null,archivedAt:null,project:null,recurrenceDays:[],completedOccurrences:[],
+  excludedOccurrences:[],tags:[],timeBlocks:[],subtasks:[]};
+function exclusion(item) {
+  if (!record(item) || !stableId(item.id) || typeof item.text!=='string' ||
+      !item.text.trim() || item.text.length>200) return 'ID o título inválido';
+  if ('completed' in item && typeof item.completed!=='boolean') return 'estado inválido';
+  if (item.dueDate!=null) {
+    try {if (Temporal.PlainDate.from(item.dueDate).toString()!==item.dueDate) return 'vencimiento inválido';}
+    catch {return 'vencimiento inválido';}
+  }
+  const supported=['id','text','completed','dueDate','order','createdAt','completedAt'];
+  if (item.order!=null && !Number.isFinite(item.order)) return 'orden inválido';
+  for (const key of ['createdAt','completedAt']) {
+    if (item[key]!=null && (typeof item[key]!=='string' || !Number.isFinite(Date.parse(item[key])))) return 'marca temporal inválida';
+  }
+  const extras=Object.keys(item).filter(k=>!supported.includes(k) &&
+    !(Object.hasOwn(neutralFields,k) && isDeepStrictEqual(item[k],neutralFields[k])));
+  return extras.length ? 'campos sin soporte: '+extras.join(', ') : '';
+}
+
+export function previewLite(file,tasks,owner) {
+  const boards=liteBoards(file), existing=new Set(tasks.map(t=>t.id)), additions=[], skipped=[], notes=[];
+  const known=['todos','version','exportedAt',...(file.kind ? ['kind','boards','activeBoardId','savedViews','orders'] : [])];
+  for(const key of Object.keys(file)) {
+    if(!known.includes(key)) notes.push('Se omite la sección '+key);
+  }
+  if(file.kind) {
+    notes.push('Las tareas de los tableros se reúnen en la agenda personal. Se omiten la organización y los metadatos de tablero.');
+    if(file.savedViews.length) notes.push('Vistas guardadas omitidas: '+file.savedViews.length);
+    if(file.orders?.length) notes.push('Pedidos omitidos: '+file.orders.length);
+  }
+  for(const board of boards) {
+    const counts=new Map();
+    for(const item of board.todos) if(stableId(item?.id)) counts.set(item.id,(counts.get(item.id)||0)+1);
+    for(const item of board.todos) {
+      const label=(typeof board.name==='string' ? board.name : board.id)+' · '+(typeof item?.text==='string' ? item.text.slice(0,200) : '(sin título)');
+      const id='lite:'+digest([board.id,item?.id]);
+      const reason=exclusion(item) || (counts.get(item.id)>1 ? 'ID repetido en el tablero' :
+        existing.has(id) ? 'ya existe; se conserva la versión de la beta' : '');
+      if(reason) skipped.push({label,reason});
+      else additions.push({id,label,item});
+    }
+  }
+  return {additions,summary:{add:additions.map(a=>a.label),skipped,notes,
+    token:digest([owner,file,additions.map(a=>a.id)])}};
+}
+
+async function importLite(method,args,tasks,owner) {
+  const [file,token]=args;
+  const {additions,summary}=previewLite(file,tasks,owner);
+  if(method==='previewLite') return summary;
+  if(typeof token!=='string' || (additions.length && token!==summary.token))
+    throw Object.assign(Error('Cambió la vista previa'),{code:'IMPORT_CONFLICT'});
+  for(const {id,item} of additions) {
+    const draft=[];
+    await memoryAgenda(draft).create(item.text);
+    const task=draft[0];
+    Object.assign(task,{id,text:item.text,completed:item.completed ?? false,dueDate:item.dueDate ?? null});
+    for(const key of ['order','createdAt','completedAt']) if(Object.hasOwn(item,key)) task[key]=item[key];
+    tasks.push(task);
+  }
+  return {added:additions.length,skipped:summary.skipped.length};
+}
+
 export async function operate(pool,owner,method,args,options) {
   const db=await pool.connect();
   try {
@@ -108,8 +198,9 @@ export async function operate(pool,owner,method,args,options) {
     const row=await db.query('SELECT tasks FROM personal_agenda WHERE owner=$1 FOR UPDATE',[owner]);
     const tasks=row.rows[0].tasks;
     const agenda=personalAgenda(tasks,options);
-    const result=await agenda[method](...args);
-    if (method==='create' || method==='reserve')
+    const importing=method==='previewLite' || method==='confirmLite';
+    const result=importing ? await importLite(method,args,tasks,owner) : await agenda[method](...args);
+    if (method==='create' || method==='reserve' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
     return result ?? null;
