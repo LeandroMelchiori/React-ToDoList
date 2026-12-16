@@ -8,7 +8,7 @@ import {resolve,extname,sep} from 'node:path';
 import {ownerFor} from './identity.mjs';
 import {openPool,init,operate} from './store.mjs';
 
-export async function start({verifySession,allowed,port=4190,tls,auth,proxy,listenAddress=proxy ? '0.0.0.0' : '127.0.0.1',origin='http://127.0.0.1:'+port}={}) {
+export async function start({verifySession,allowed,calendarOptions,port=4190,tls,auth,proxy,listenAddress=proxy ? '0.0.0.0' : '127.0.0.1',origin='http://127.0.0.1:'+port}={}) {
   if(proxy && (!auth || !verifySession || !origin.startsWith('https://'))) throw Error('Ingreso HTTPS autenticado obligatorio');
   if(!proxy && !tls && process.env.NODE_ENV!=='development') throw Error('TLS obligatorio');
   const root=fileURLToPath(new URL('./dist/',import.meta.url));
@@ -43,7 +43,7 @@ export async function start({verifySession,allowed,port=4190,tls,auth,proxy,list
           try {args=JSON.parse(body);} catch {return fail(400);}
           if(!Array.isArray(args)) return fail(400);
         }
-        const result=await operate(pool,owner,method,args);
+        const result=await operate(pool,owner,method,args,calendarOptions);
         res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify(result));
       }
@@ -58,7 +58,7 @@ export async function start({verifySession,allowed,port=4190,tls,auth,proxy,list
         return res.end(content.toString().replace('</header>','<form action="/auth/logout" method="post"><button>Cerrar sesión</button></form></header>'));
       }
       res.end(content);
-    } catch {fail(400);}
+    } catch (error) {fail(error.code==='SLOT_UNAVAILABLE' ? 409 : 400);}
   };
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);
   const sockets=new Set();

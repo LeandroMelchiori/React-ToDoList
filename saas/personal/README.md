@@ -1,6 +1,6 @@
 # Beta personal online · candidato local
 
-Una persona, dos navegadores. PostgreSQL conserva sus tareas y reservas. Hoy consulta cada 1,5 segundos. La confirmación vuelve a comprobar la disponibilidad bajo un bloqueo de fila del titular. La agenda ofrece hoy y mañana entre 09:00 y 12:00 UTC. Cada tarea tiene como máximo un bloque y reservarla mantiene su estado pendiente. La interfaz requiere conexión para escribir. Ante una respuesta perdida, consultar Hoy antes de repetir la creación.
+Una persona, dos navegadores. PostgreSQL conserva sus tareas y reservas. Hoy consulta cada 1,5 segundos. La confirmación vuelve a comprobar la disponibilidad bajo un bloqueo de fila del titular. La agenda busca desde hoy hasta una fecha límite dentro de siete fechas locales. El titular elige la franja en cada búsqueda (inicialmente 09:00–18:00). Cada tarea tiene como máximo un bloque y reservarla mantiene su estado pendiente. La interfaz requiere conexión para escribir. Ante una respuesta perdida, consultar Hoy antes de repetir la creación.
 
 ## Ensayo reproducible con datos ficticios
 
@@ -79,3 +79,12 @@ ss -lnt
 Revisar también picos habituales, espacio para PostgreSQL y copias, disponibilidad de acceso privado desde ambos dispositivos y cuotas de cómputo, volúmenes, red y copias fuera de la VM. AWS existente es otra opción si cumple a costo cero. Evitar créditos promocionales y cualquier recurso con cargo. La elección queda abierta.
 
 El [runbook OCI ARM64](deploy/README.md) contiene el preflight, los valores imprescindibles, la prueba de aceptación, la copia y el rollback del proyecto TaskFlow.
+
+
+## Calendario de Encontrar tiempo
+
+Hoy usa America/Argentina/Buenos_Aires. Se puede fijar otra zona IANA en el proceso con TASKFLOW_TIME_ZONE. La búsqueda recorre cada fecha hasta el límite inclusive y ofrece hasta tres huecos, en pasos de 30 minutos desde la hora inicial. La franja se aplica a esa búsqueda, incluidos sábados y domingos. Debe empezar y terminar en el mismo día. El vencimiento de una tarea por sí solo deja el tiempo libre.
+
+Las reservas antiguas de la beta se leen como UTC. La interfaz convierte sus instantes para mostrarlos; la exportación conserva los datos de origen. Para una nueva reserva que cruza medianoche UTC, endDate guarda la fecha UTC del extremo final. Un cambio de zona altera la presentación y mantiene el instante. Los horarios ambiguos, inexistentes o cuya duración real difiere al cruzar un cambio de hora quedan excluidos. El buscador no expande reglas de recurrencia ni importa agendas externas.
+
+Desde esta carpeta, ejecutar npm ci, npm run build y node --test local-calendar.test.mjs. Con PostgreSQL local de prueba vacío y Chromium, el ensayo NODE_ENV=development node local-demo.mjs --check usa un reloj fijo, dos perfiles, una reserva concurrente y un reinicio. Ejecutar el ensayo sobre una base nueva en cada corrida: las reservas persisten.
