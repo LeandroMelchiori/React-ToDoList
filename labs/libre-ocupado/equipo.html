@@ -1,0 +1,33 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grupo privado</title><main><h1>Grupo privado</h1><section id="panel" aria-live="polite"></section></main>
+<script>
+const panel=document.querySelector('#panel');
+let version=0;
+function texto(tag,valor) {
+  const el=document.createElement(tag);
+  el.textContent=valor;
+  panel.append(el);
+  return el;
+}
+function boton(etiqueta,accion,valor) {
+  texto('button',etiqueta).onclick=async()=>{
+    try {await window.operar(accion,valor);}
+    finally {await actualizar();}
+  };
+}
+async function actualizar() {
+  const turno=++version;
+  panel.replaceChildren();
+  const vista=await window.consultar();
+  if(turno!==version) return;
+  texto('p',vista.rol);
+  if(vista.rol==='Invitado') boton('Aceptar invitación','unirse',vista.invitacion);
+  for(const persona of vista.personas??[]) {
+    texto('p',persona.nombre+' · '+persona.estado);
+    if(persona.estado==='Sin acceso') boton('Invitar a '+persona.nombre,'invitar',persona.nombre);
+    else boton('Revocar a '+persona.nombre,'revocar',persona.nombre);
+  }
+}
+window.actualizar=actualizar;
+actualizar();
+</script></html>
