@@ -52,7 +52,7 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
     return task;
   }
   function* available(id,{duration,deadline,from='09:00',until='18:00'}) {
-    pending(id);
+    if(pending(id).followUpDate>today.toString()) throw Object.assign(Error('Tarea en espera'),{code:'SLOT_UNAVAILABLE'});
     const validTime=value=>typeof value==='string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
     if(![30,60,120].includes(duration) || !validTime(from) || !validTime(until) || from>=until)
       throw Error('Revisá la duración y la franja.');
@@ -77,6 +77,14 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
   }
   return {
     create:title=>memoryAgenda(tasks).create(title),
+    followUp(id,date) {
+      const task=pending(id);
+      if(date!==null) {
+        const day=Temporal.PlainDate.from(date);
+        if(day.toString()!==date || Temporal.PlainDate.compare(day,today)<=0) throw Error('Elegí una fecha local futura.');
+      }
+      task.followUpDate=date;
+    },
     read() {
       return {today:today.toString(),lastDay:lastDay.toString(),timeZone,
         localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:[],
@@ -200,7 +208,7 @@ export async function operate(pool,owner,method,args,options) {
     const agenda=personalAgenda(tasks,options);
     const importing=method==='previewLite' || method==='confirmLite';
     const result=importing ? await importLite(method,args,tasks,owner) : await agenda[method](...args);
-    if (method==='create' || method==='reserve' || (method==='confirmLite' && result.added>0))
+    if (method==='create' || method==='reserve' || method==='followUp' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
     return result ?? null;

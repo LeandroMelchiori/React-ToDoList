@@ -102,3 +102,7 @@ Con los requisitos del ensayo personal y una base PostgreSQL ficticia, ejecutar 
 1. Beta personal: En espera con seguimiento local; luego revisión semanal con realización explícita, reprogramación y archivo.
 2. Equipo, en borradores independientes y desactivado para el titular: libre/ocupado por invitación revocable sin títulos, detalles ni notas; después grupos, miembros y roles; finalmente propuestas de reunión que solo reservan tras cumplirse la aceptación y revalidar disponibilidad. Probar aislamiento entre cuentas, revocación y colisiones con identidades ficticias.
 3. Nanami y su integración MCP quedan excluidos. Las capacidades MCP genéricas existentes quedan fuera de estos cambios. Cuentas públicas, cobros y conexiones a servicios reales requieren una decisión posterior.
+
+### En espera
+
+En Hoy, abrir **Opciones → En espera** y elegir una fecha local futura. La sección plegable permite cambiar el seguimiento o volver antes a Hoy. Al llegar el día en la zona de la agenda, la tarea reaparece pendiente en ambos dispositivos. Sus reservas existentes continúan ocupando su horario. Con los mismos requisitos del ensayo personal, ejecutar NODE_ENV=development node local-demo.mjs --check-wait.
