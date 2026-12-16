@@ -33,14 +33,16 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['read','create','suggest','reserve'].includes(method)) return fail(404);
+        if(!['read','create','suggest','reserve','previewLite','confirmLite'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
           if(req.headers.origin!==origin || req.headers['content-type']!=='application/json') return fail(403);
-          let body='';
-          for await(const chunk of req){body+=chunk;if(body.length>4096) return fail(413);}
-          try {args=JSON.parse(body);} catch {return fail(400);}
+          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : 4096;
+          const chunks=[];
+          let size=0;
+          for await(const chunk of req){size+=chunk.length;if(size>limit) return fail(413);chunks.push(chunk);}
+          try {args=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return fail(400);}
           if(!Array.isArray(args)) return fail(400);
         }
         const result=await operate(pool,owner,method,args,calendarOptions);
@@ -58,7 +60,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         return res.end(content.toString().replace('</header>','<form action="/auth/logout" method="post"><button>Cerrar sesión</button></form></header>'));
       }
       res.end(content);
-    } catch (error) {fail(error.code==='SLOT_UNAVAILABLE' ? 409 : 400);}
+    } catch (error) {fail(['SLOT_UNAVAILABLE','IMPORT_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);}
   };
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);
   const sockets=new Set();

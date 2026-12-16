@@ -1,14 +1,17 @@
 async function api(method, args = []) {
-  const response = await fetch('/api/' + method, {
+  let response;
+  try { response = await fetch('/api/' + method, {
     method: method === 'read' ? 'GET' : 'POST',
     headers: {'Content-Type':'application/json'},
     body: method === 'read' ? undefined : JSON.stringify(args),
     cache:'no-store'
-  });
+  }); } catch { throw Error('Sin conexión con el servidor. Reconectate y revisá la agenda antes de reintentar.'); }
   if (response.status === 403 && document.querySelector('form[action="/auth/logout"]')) {
     location.replace('/');
   }
-  if (response.status===409) throw Error('Ese hueco ya no está disponible. Volvé a buscar.');
+  if (response.status===409) throw Error(method==='confirmLite' ? 'Conflicto: cambió la agenda. Actualizá la vista previa antes de confirmar.' : 'Ese hueco ya no está disponible. Volvé a buscar.');
+  if (response.status===422) throw Error('El archivo no es un respaldo Lite compatible.');
+  if (response.status===413) throw Error('El archivo supera el límite de importación.');
   if (!response.ok) throw new Error(response.status === 403 ? 'Acceso restringido' : 'No se pudo realizar la operación. Volvé a consultar la agenda.');
   return response.json();
 }
@@ -38,12 +41,15 @@ async function render() {
     $('connection').textContent=problem.message;
     $('tasks').replaceChildren(); $('event').replaceChildren();
     $('create').disabled=true;
+    $('import-open').disabled=true;
+    if ($('import-dialog').open) $('import-dialog').close();
     if (dialog.open) dialog.close();
     return;
   }
   if (token!==generation) return;
   $('connection').textContent='En línea';
   $('create').disabled=false;
+  $('import-open').disabled=false;
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
   view=nextView;
   $('date').textContent = view.today + ' · ' + view.timeZone;
@@ -146,3 +152,69 @@ render();
 setInterval(render, 1500);
 
 window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});
+
+const importDialog=$('import-dialog');
+let importVersion=0, importFile, previewToken;
+function clearPreview() {
+  previewToken=undefined;
+  $('import-confirm').disabled=true;
+  $('import-refresh').hidden=true;
+  $('import-summary').replaceChildren();
+}
+async function showPreview() {
+  const version=++importVersion;
+  clearPreview();
+  const file=$('import-file').files[0];
+  if (!file) return;
+  try {
+    if (file.size>1048576) throw Error('El límite es 1 MiB.');
+    const source=await file.text();
+    let parsed;
+    try { parsed=JSON.parse(source); } catch { throw Error('JSON inválido. Elegí otro archivo.'); }
+    const summary=await api('previewLite',[parsed]);
+    if(version!==importVersion) return;
+    importFile=parsed;
+    previewToken=summary.token;
+    const list=node('ul','');
+    for(const label of summary.add) list.append(node('li','Agregar: '+label));
+    for(const row of summary.skipped) list.append(node('li','Omitir: '+row.label+' · '+row.reason));
+    $('import-summary').replaceChildren(node('p','Para agregar: '+summary.add.length+' · Omitidas: '+summary.skipped.length),
+      ...summary.notes.map(n=>node('p',n)),list);
+    $('import-confirm').disabled=!summary.add.length;
+  } catch(problem) {if(version===importVersion) $('import-summary').textContent=problem.message;}
+}
+$('import-open').onclick=()=>importDialog.showModal();
+$('import-file').onchange=showPreview;
+$('import-refresh').onclick=showPreview;
+$('import-close').onclick=()=>importDialog.close();
+importDialog.onclose=()=>{
+  ++importVersion;
+  importFile=undefined;
+  $('import-file').value='';
+  clearPreview();
+};
+$('import-confirm').onclick=async()=>{
+  if (!previewToken) return;
+  const version=++importVersion;
+  const token=previewToken;
+  previewToken=undefined;
+  $('import-confirm').disabled=true;
+  $('import-file').disabled=true;
+  $('import-close').disabled=true;
+  try {
+    const result=await api('confirmLite',[importFile,token]);
+    if(version!==importVersion) return;
+    importDialog.close();
+    status.textContent='Importación terminada. Agregadas: '+result.added+' · Omitidas: '+result.skipped;
+    await render();
+  } catch(problem) {
+    if(version===importVersion) {
+      $('import-summary').textContent=problem.message;
+      $('import-refresh').hidden=false;
+    }
+  } finally {
+    $('import-file').disabled=false;
+    $('import-close').disabled=false;
+  }
+};
+importDialog.oncancel=event=>{if($('import-close').disabled) event.preventDefault();};
