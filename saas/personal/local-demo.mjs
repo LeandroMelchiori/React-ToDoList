@@ -11,7 +11,8 @@ const sessions=new Map();
 const verifySession=async req=>sessions.get(req.headers.cookie?.match(/(?:^|; )fixture=([a-f0-9]+)(?:;|$)/)?.[1]);
 const origin='http://127.0.0.1:4190';
 const check=process.argv.includes('--check');
-let stop=await start({verifySession,allowed});
+const calendarOptions=check ? {clock:()=>new Date('2026-07-02T01:35:00Z'),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
+let stop=await start({verifySession,allowed,calendarOptions});
 let browser;
 try {
   browser=await chromium.launch({headless:check,executablePath:process.env.CHROMIUM||undefined});
@@ -33,21 +34,40 @@ try {
     await new Promise(resolve=>process.once('SIGINT',resolve));
   } else {
     const name='Muestra '+randomBytes(4).toString('hex');
-    const task=page=>page.getByRole('listitem').filter({hasText:name});
+    const task=page=>page.getByRole('listitem').filter({has:page.getByText(name,{exact:true})});
     await mobile.getByRole('button',{name:/Crear/}).click();
     await mobile.getByLabel('Nombre').fill(name);
     await mobile.getByLabel('Nombre').press('Enter');
     await expect(task(desktop)).toContainText('Pendiente');
-    await task(mobile).getByRole('button').click();
-    const limit=mobile.getByLabel('Fecha límite');
-    await limit.fill(await limit.getAttribute('max'));
-    await mobile.getByText('Buscar huecos').click();
+    await expect(mobile.locator('#date')).toContainText('2026-07-01 · America/Argentina/Buenos_Aires');
+    async function search(page,row) {
+      await row.getByRole('button').click();
+      await page.getByLabel('Disponible desde').fill('22:45');
+      await page.getByLabel('Disponible hasta').fill('23:45');
+      await page.getByText('Buscar huecos').click();
+    }
+    await search(mobile,task(mobile));
+    await mobile.getByRole('radio').last().check();
+    await expect(task(desktop)).not.toContainText('Reservado');
+    const competing=name+' alternativa';
+    await desktop.getByRole('button',{name:/Crear/}).click();
+    await desktop.getByLabel('Nombre').fill(competing);
+    await desktop.getByLabel('Nombre').press('Enter');
+    const rival=desktop.getByRole('listitem').filter({hasText:competing});
+    await search(desktop,rival);
+    await desktop.getByRole('radio').last().check();
+    await desktop.getByText('Confirmar reserva').click();
+    await expect(rival).toContainText('23:15–23:45');
     await mobile.getByText('Confirmar reserva').click();
-    await expect(task(desktop)).toContainText('Reservado');
+    await expect(mobile.getByRole('alert')).toContainText('ya no está disponible');
+    await mobile.getByText('Buscar huecos').click();
+    await expect(mobile.getByRole('radio')).toHaveCount(1);
+    await mobile.getByText('Confirmar reserva').click();
+    await expect(task(desktop)).toContainText('22:45–23:15');
     await expect(task(desktop)).toContainText('Pendiente');
     const before=await task(desktop).innerText();
     await stop(); stop=undefined;
-    stop=await start({verifySession,allowed});
+    stop=await start({verifySession,allowed,calendarOptions});
     await desktop.reload();
     await expect(task(desktop)).toHaveText(before.replaceAll('\n',' '),{useInnerText:true});
     for(const identity of [other,null]) {
