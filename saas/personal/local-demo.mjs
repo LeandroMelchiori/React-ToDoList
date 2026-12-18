@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {chromium,expect} from '@playwright/test';
+import {start} from './server.mjs';
+import {ownerFor} from './identity.mjs';
+
+if(process.env.NODE_ENV!=='development') throw Error('Solo desarrollo local explícito');
+const allowed={issuer:'fixture.local',subject:process.argv.some(arg=>arg.startsWith('--check')) ? randomBytes(12).toString('hex') : 'persona-1'};
+const other={issuer:'fixture.local',subject:'persona-2'};
+const sessions=new Map();
+const verifySession=async req=>sessions.get(req.headers.cookie?.match(/(?:^|; )fixture=([a-f0-9]+)(?:;|$)/)?.[1]);
+const origin='http://127.0.0.1:4190';
+const waitingCheck=process.argv.includes('--check-wait');
+const weekCheck=process.argv.includes('--check-week');
+const check=weekCheck || waitingCheck || process.argv.includes('--check');
+let instant='2026-07-02T01:35:00Z';
+const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
+let stop=await start({verifySession,allowed,calendarOptions});
+let browser;
+try {
+  browser=await chromium.launch({headless:check,executablePath:process.env.CHROMIUM||undefined});
+  async function open(identity,viewport) {
+    const context=await browser.newContext({viewport});
+    if(identity) {
+      const token=randomBytes(32).toString('hex');
+      sessions.set(token,identity);
+      await context.addCookies([{name:'fixture',value:token,url:origin,httpOnly:true,sameSite:'Strict'}]);
+    }
+    const page=await context.newPage();
+    await page.goto(origin);
+    return page;
+  }
+  const mobile=await open(allowed,{width:390,height:844});
+  const desktop=await open(allowed,{width:1280,height:800});
+  if(check) for(const page of [mobile,desktop]) {
+    await expect(page.locator('#connection')).toHaveText('En línea');
+    await expect(page.locator('#tasks li')).toHaveCount(0);
+  }
+  if(!check) {
+    console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
+    await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(weekCheck) {
+    const name='Preparar muestra';
+    async function create(title) {
+      await mobile.locator('#create').click();
+      await mobile.getByLabel('Nombre').fill(title);
+      await mobile.getByLabel('Nombre').press('Enter');
+    }
+    function row(page,group,title=name) {
+      return page.locator('[data-group="'+group+'"] details').filter({has:page.getByText(title,{exact:true})});
+    }
+    async function action(page,group,label,title=name) {
+      const target=row(page,group,title);
+      if(await target.getAttribute('open')===null) await target.locator('summary').click();
+      await target.getByRole('button',{name:label,exact:true}).click();
+    }
+    async function reserve(group,label,time) {
+      await action(mobile,group,label);
+      await mobile.getByLabel('Fecha límite').fill('2026-07-02');
+      await mobile.getByLabel('Disponible desde').fill(time);
+      await mobile.getByText('Buscar huecos').click();
+      await mobile.getByRole('radio').first().check();
+      await mobile.getByText('Confirmar reserva').click();
+    }
+    await create(name);
+    await create('Archivar muestra');
+    for(const page of [mobile,desktop]) await page.locator('#weekly > summary').click();
+    await expect(row(desktop,'unplaced')).toHaveCount(1);
+    await reserve('unplaced','Encontrar tiempo','09:00');
+    await expect(row(desktop,'planned')).toContainText('09:00');
+    await expect(row(desktop,'done')).toHaveCount(0);
+    await reserve('planned','Reprogramar','15:00');
+    await expect(row(desktop,'planned')).toContainText('15:00');
+    await action(desktop,'planned','Dejar sin fecha');
+    await expect(row(mobile,'unplaced')).toHaveCount(1);
+    await expect(row(mobile,'planned')).toHaveCount(0);
+    await action(mobile,'unplaced','Marcar realizada');
+    await expect(row(desktop,'done')).toHaveCount(1);
+    await action(desktop,'unplaced','Archivar','Archivar muestra');
+    await expect(mobile.locator('#tasks')).not.toContainText('Archivar muestra');
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    await desktop.reload();
+    await desktop.locator('#weekly > summary').click();
+    await expect(row(desktop,'done')).toBeVisible();
+    await expect(desktop.locator('#tasks')).not.toContainText('Archivar muestra');
+    console.log('PASS revisión semanal móvil/escritorio, reserva, reprogramación, sin fecha, realización, archivo y reinicio.');
+  } else if(waitingCheck) {
+    const name='Esperar muestra '+randomBytes(4).toString('hex');
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill(name);
+    await mobile.getByLabel('Nombre').press('Enter');
+    const today=p=>p.locator('#tasks li').filter({hasText:name});
+    const waiting=p=>p.locator('#waiting li').filter({hasText:name});
+    await today(mobile).getByText('Opciones').click();
+    await today(mobile).getByRole('button',{name:'En espera'}).click();
+    await mobile.getByLabel('Fecha de seguimiento').fill('2026-07-03');
+    await mobile.getByRole('button',{name:'Guardar seguimiento'}).click();
+    await expect(today(mobile)).toHaveCount(0);
+    await desktop.locator('#waiting-count').click();
+    await expect(waiting(desktop)).toContainText('Seguimiento · 2026-07-03');
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    instant='2026-07-03T02:59:59Z';
+    await mobile.reload();
+    await expect(mobile.locator('#date')).toContainText('2026-07-02');
+    await expect(today(mobile)).toHaveCount(0);
+    instant='2026-07-03T03:00:00Z';
+    await expect(today(mobile)).toContainText('Pendiente');
+    await expect(today(desktop)).toContainText('Pendiente');
+    await expect(waiting(desktop)).toHaveCount(0);
+    console.log('PASS seguimiento, fecha elegida, persistencia, medianoche de Buenos Aires y dos perfiles.');
+  } else {
+    const name='Muestra '+randomBytes(4).toString('hex');
+    const task=page=>page.getByRole('listitem').filter({has:page.getByText(name,{exact:true})});
+    await mobile.getByRole('button',{name:/Crear/}).click();
+    await mobile.getByLabel('Nombre').fill(name);
+    await mobile.getByLabel('Nombre').press('Enter');
+    await expect(task(desktop)).toContainText('Pendiente');
+    await expect(mobile.locator('#date')).toContainText('2026-07-01 · America/Argentina/Buenos_Aires');
+    async function search(page,row) {
+      await row.getByRole('button').click();
+      await page.getByLabel('Disponible desde').fill('22:45');
+      await page.getByLabel('Disponible hasta').fill('23:45');
+      await page.getByText('Buscar huecos').click();
+    }
+    await search(mobile,task(mobile));
+    await mobile.getByRole('radio').last().check();
+    await expect(task(desktop)).not.toContainText('Reservado');
+    const competing=name+' alternativa';
+    await desktop.getByRole('button',{name:/Crear/}).click();
+    await desktop.getByLabel('Nombre').fill(competing);
+    await desktop.getByLabel('Nombre').press('Enter');
+    const rival=desktop.getByRole('listitem').filter({hasText:competing});
+    await search(desktop,rival);
+    await desktop.getByRole('radio').last().check();
+    await desktop.getByText('Confirmar reserva').click();
+    await expect(rival).toContainText('23:15–23:45');
+    await mobile.getByText('Confirmar reserva').click();
+    await expect(mobile.getByRole('alert')).toContainText('ya no está disponible');
+    await mobile.getByText('Buscar huecos').click();
+    await expect(mobile.getByRole('radio')).toHaveCount(1);
+    await mobile.getByText('Confirmar reserva').click();
+    await expect(task(desktop)).toContainText('22:45–23:15');
+    await expect(task(desktop)).toContainText('Pendiente');
+    const before=await task(desktop).innerText();
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    await desktop.reload();
+    await expect(task(desktop)).toHaveText(before.replaceAll('\n',' '),{useInnerText:true});
+    for(const identity of [other,null]) {
+      const denied=await open(identity,{width:390,height:844});
+      await expect(denied.getByText('Acceso restringido')).toBeVisible();
+      await expect(denied.getByRole('listitem')).toHaveCount(0);
+      assert.equal((await denied.request.get(origin+'/api/read')).status(),403);
+      assert.equal((await denied.request.post(origin+'/api/create',{data:['Excluida']})).status(),403);
+    }
+    assert.equal(await ownerFor({},undefined,allowed),null);
+    assert.equal(await ownerFor({},async()=>allowed,undefined),null);
+    console.log('PASS móvil → escritorio, reserva pendiente, reinicio, segunda identidad y anónimo excluidos');
+  }
+} finally {await browser?.close(); await stop?.();}
