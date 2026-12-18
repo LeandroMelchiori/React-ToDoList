@@ -1,0 +1,1 @@
+{"name":"taskflow-personal","private":true,"type":"module","scripts":{"build":"vite build && vite build --ssr ../review/agenda.ts --outDir dist-domain","start":"node server.mjs"},"dependencies":{"@js-temporal/polyfill":"0.5.1","openid-client":"6.9.1","pg":"8.23.1"},"devDependencies":{"oidc-provider":"9.16.1"}}
