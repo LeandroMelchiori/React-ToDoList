@@ -13,3 +13,14 @@ Ejecutá `node labs/libre-ocupado/equipo-demo.mjs --demo` para abrir los perfile
 Una vez aceptadas ambas invitaciones, Ana puede proponer la reunión ficticia de 10:00 a 10:30 UTC. Proponer cuenta como su aceptación. Cuando aceptan Bruno y Carla, se comprueba otra vez el intervalo en las tres agendas antes de reservar. Una invitación nueva no recupera votos de una membresía revocada.
 
 Sin `--demo`, el runner verifica los roles y las propuestas en escritorio y móvil. Usa una única propuesta activa, una franja UTC fija y un reloj de prueba controlado; el ensayo avanza cinco minutos para verificar la caducidad. Las membresías, propuestas y reservas se pierden al cerrar. La escritura simultánea entre procesos, la persistencia transaccional y la entrega de revocaciones tras desconexiones requieren pruebas con almacenamiento y transporte reales.
+
+## Permiso durable en loopback
+
+Desde una copia del laboratorio, instalar las dependencias raíz con npm ci y proporcionar pg 8.23.1 al runner (por ejemplo, npm install --no-save --package-lock=false pg@8.23.1 en la copia desechable). Con PostgreSQL vacío exclusivo de prueba en 127.0.0.1 y Chromium instalado, ejecutar:
+
+```sh
+NODE_ENV=test PGHOST=127.0.0.1 PGPORT=15432 PGUSER=fixture PGDATABASE=postgres \
+  node labs/libre-ocupado/persistencia.test.mjs
+```
+
+El runner entrega cookies ficticias directamente a contextos aislados. El servidor comprueba la identidad en cada consulta y escritura. PostgreSQL conserva la invitación, el consentimiento y una instantánea de los intervalos de la franja fija. Revocar elimina la fila antes de avisar por Server-Sent Events a las ventanas abiertas. Las lecturas posteriores consultan PostgreSQL. Las sesiones se reemplazan al reiniciar el servicio. El ensayo usa un proceso HTTP, un solo par titular/destinatario y una agenda ficticia. Queda por probar la invalidación entre procesos y la actualización de los intervalos ante cambios de agenda.

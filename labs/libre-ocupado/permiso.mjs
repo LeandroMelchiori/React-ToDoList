@@ -8,7 +8,7 @@ const agenda = [
   {inicio:'13:00', fin:'14:00', id:'privado-b'}
 ];
 
-function intervalos() {
+export function intervalos() {
   const resultado=[];
   let cursor='09:00';
   for (const evento of [...agenda].sort((a,b)=>a.inicio.localeCompare(b.inicio))) {
