@@ -29,6 +29,7 @@ async function actualizar() {
   ultima=actual;
   panel.replaceChildren();
   texto('p',vista.rol);
+  if(vista.grupo) texto('p',vista.grupo);
   if(vista.rol==='Invitado') boton('Aceptar invitación','unirse',vista.invitacion);
   const reunion=vista.reunion;
   if(reunion?.puedeProponer) boton('Proponer reunión','proponer');

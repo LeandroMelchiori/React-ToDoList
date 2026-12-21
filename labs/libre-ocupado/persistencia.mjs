@@ -1,3 +1,4 @@
+import {prepararGrupo,consultarGrupo,cambiarGrupo} from './grupo-sql.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -5,6 +6,7 @@ import {intervalos,ventana} from './permiso.mjs';
 
 // Una única ventana ficticia y un único par de identidades en esta base de ensayo.
 export async function preparar(db) {
+  await prepararGrupo(db);
   await db.query(`CREATE TABLE IF NOT EXISTS disponibilidad_lab (
     titular text PRIMARY KEY, destinatario text NOT NULL, invitacion uuid NOT NULL,
     aceptada boolean NOT NULL DEFAULT false, tramos jsonb NOT NULL);
@@ -22,6 +24,7 @@ export async function preparar(db) {
 export async function servir(db,sesiones,puerto=0) {
   const panel=await readFile(new URL('./panel.html',import.meta.url),'utf8');
   const puente=await readFile(new URL('./transporte.js',import.meta.url),'utf8');
+  const equipo=await readFile(new URL('./equipo.html',import.meta.url),'utf8');
   const clientes=new Set();
   // LISTEN necesita una conexión dedicada. Cada aviso obliga a releer el permiso.
   const escucha=await db.connect();
@@ -46,9 +49,31 @@ export async function servir(db,sesiones,puerto=0) {
     res.setHeader('Cache-Control','no-store');
     if(req.headers.host!==new URL(origen).host) return responder(403,null);
     const actor=sesiones.get(req.headers.cookie?.match(/(?:^|; )sesion=([a-f0-9]+)(?:;|$)/)?.[1]);
-    if(!actor || !['Ana','Bruno'].includes(actor)) return responder(403,null);
+    const rutaGrupo=req.url==='/grupo' || req.url.startsWith('/grupo/');
+    const permitidos=rutaGrupo?['Ana','Bruno','Carla']:['Ana','Bruno'];
+    if(!permitidos.includes(actor)) return responder(403,null);
     if(!disponible) return responder(503,null);
     try {
+      if(rutaGrupo) {
+        if(req.method==='GET' && req.url==='/grupo') {
+          res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+          return res.end(equipo.replace('<script>','<script src="/grupo/transporte.js"></script><script>'));
+        }
+        if(req.method==='GET' && req.url==='/grupo/transporte.js') {
+          res.writeHead(200,{'Content-Type':'text/javascript'});
+          return res.end(`window.consultar=async()=>{
+            const r=await fetch('/grupo/vista'); if(!r.ok) throw Error(); return r.json();
+          };
+          window.operar=async(a,v)=>{
+            const r=await fetch('/grupo/'+encodeURIComponent(a)+'/'+encodeURIComponent(v),{method:'POST'});
+            if(!r.ok) throw Error('Operación no disponible');
+          };`);
+        }
+        if(req.method==='GET' && req.url==='/grupo/vista') return responder(200,await consultarGrupo(db,actor));
+        if(req.method!=='POST' || req.headers.origin!==origen) return responder(403,null);
+        const ruta=/^\/grupo\/(invitar|revocar|unirse)\/([a-zA-Z0-9-]{1,64})$/.exec(req.url);
+        return responder(ruta?await cambiarGrupo(db,actor,ruta[1],ruta[2]):404,null);
+      }
       if(req.method==='GET' && req.url==='/') {
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
         return res.end(panel.replace('<script>','<script src="/transporte.js"></script><script>'));
