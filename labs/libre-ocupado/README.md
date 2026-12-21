@@ -24,3 +24,10 @@ NODE_ENV=test PGHOST=127.0.0.1 PGPORT=15432 PGUSER=fixture PGDATABASE=postgres \
 ```
 
 El runner entrega cookies ficticias directamente a contextos aislados. El servidor comprueba la identidad en cada consulta y escritura. PostgreSQL conserva la invitación, el consentimiento y una instantánea de los intervalos de la franja fija. Revocar elimina la fila antes de avisar por Server-Sent Events a las ventanas abiertas. Las lecturas posteriores consultan PostgreSQL. Las sesiones se reemplazan al reiniciar el servicio. El ensayo usa un proceso HTTP, un solo par titular/destinatario y una agenda ficticia. Queda por probar la invalidación entre procesos y la actualización de los intervalos ante cambios de agenda.
+
+## Revocación entre procesos
+
+Con la misma base local de prueba y las variables del ensayo anterior, ejecutar
+`node labs/libre-ocupado/multiproceso.test.mjs`. Dos procesos Node distintos atienden al titular y al destinatario, con sesiones ficticias independientes. PostgreSQL notifica los cambios al confirmar la transacción. El aviso carece de datos de agenda. Cada ventana conectada vuelve a consultar el permiso en su servidor.
+
+Una consulta iniciada tras el acuse de revocación lee el estado cerrado en el primario. La retirada en pantalla depende de la entrega asíncrona de PostgreSQL, SSE y la nueva lectura. Una lectura anterior al commit puede haber mostrado intervalos y una ventana desconectada puede conservar información ya recibida. No hay garantía de latencia máxima. Tras perder la conexión LISTEN, el proceso debe reiniciarse para volver a servir. Al reconectar SSE, el aviso inicial fuerza una lectura actual. El ensayo reinicia ambos servidores y comprueba el permiso desde sesiones nuevas de ambos. No se ensayaron particiones de red, réplicas ni alta disponibilidad.

@@ -7,13 +7,36 @@ import {intervalos,ventana} from './permiso.mjs';
 export async function preparar(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS disponibilidad_lab (
     titular text PRIMARY KEY, destinatario text NOT NULL, invitacion uuid NOT NULL,
-    aceptada boolean NOT NULL DEFAULT false, tramos jsonb NOT NULL)`);
+    aceptada boolean NOT NULL DEFAULT false, tramos jsonb NOT NULL);
+    CREATE OR REPLACE FUNCTION disponibilidad_lab_aviso() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        PERFORM pg_notify('disponibilidad_lab_cambio','');
+        RETURN NULL;
+      END;
+    $$;
+    CREATE OR REPLACE TRIGGER disponibilidad_lab_cambio
+      AFTER INSERT OR UPDATE OR DELETE ON disponibilidad_lab
+      FOR EACH ROW EXECUTE FUNCTION disponibilidad_lab_aviso()`);
 }
 
 export async function servir(db,sesiones,puerto=0) {
   const panel=await readFile(new URL('./panel.html',import.meta.url),'utf8');
   const puente=await readFile(new URL('./transporte.js',import.meta.url),'utf8');
   const clientes=new Set();
+  // LISTEN necesita una conexión dedicada. Cada aviso obliga a releer el permiso.
+  const escucha=await db.connect();
+  let disponible=true;
+  function desconectar() {
+    disponible=false;
+    for(const cliente of clientes) cliente.end();
+  }
+  escucha.on('error',desconectar);
+  escucha.on('end',desconectar);
+  escucha.on('notification',()=>{
+    for(const cliente of clientes) cliente.write('data: actualizar\n\n');
+  });
+  try {await escucha.query('LISTEN disponibilidad_lab_cambio');}
+  catch(error) {escucha.release(true); throw error;}
   let origen;
   const servidor=http.createServer(async(req,res)=>{
     const responder=(codigo,dato)=>{
@@ -24,6 +47,7 @@ export async function servir(db,sesiones,puerto=0) {
     if(req.headers.host!==new URL(origen).host) return responder(403,null);
     const actor=sesiones.get(req.headers.cookie?.match(/(?:^|; )sesion=([a-f0-9]+)(?:;|$)/)?.[1]);
     if(!actor || !['Ana','Bruno'].includes(actor)) return responder(403,null);
+    if(!disponible) return responder(503,null);
     try {
       if(req.method==='GET' && req.url==='/') {
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
@@ -66,16 +90,17 @@ export async function servir(db,sesiones,puerto=0) {
           WHERE titular='Ana' AND destinatario=$1 AND invitacion=$2 AND NOT aceptada`,[actor,req.url.slice(9)]);
       else return responder(403,null);
       if(!resultado.rowCount) return responder(409,null);
-      for(const cliente of clientes) cliente.write('data: actualizar\n\n');
       responder(200,null);
     } catch {responder(503,null);}
   });
-  await new Promise((ok,no)=>servidor.once('error',no).listen(puerto,'127.0.0.1',ok));
+  try {await new Promise((ok,no)=>servidor.once('error',no).listen(puerto,'127.0.0.1',ok));}
+  catch(error) {escucha.release(true); throw error;}
   origen='http://127.0.0.1:'+servidor.address().port;
   return {origen,puerto:servidor.address().port,cerrar:async()=>{
     for(const c of clientes) c.end();
     const cerrado=new Promise(ok=>servidor.close(ok));
     servidor.closeAllConnections();
     await cerrado;
+    escucha.release(true);
   }};
 }
