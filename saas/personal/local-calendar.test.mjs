@@ -60,3 +60,19 @@ test('franja, fecha límite y horizonte de siete fechas locales',()=>{
   assert.throws(()=>agenda.suggest('a',{...request,deadline:'2026-07-08'}));
   assert.equal(agenda.suggest('a',{...request,deadline:'2026-07-07'}).length,3);
 });
+
+test('una oferta anterior no sobrescribe una reserva de otro cliente ni revive una retirada',()=>{
+  const tasks=seed();
+  const agenda=personalAgenda(tasks,opts);
+  const [primera,segunda]=agenda.suggest('a',request);
+  agenda.reserve('a',request,primera);
+  const guardado=structuredClone(tasks[0]);
+  assert.throws(()=>agenda.reserve('a',request,segunda),{code:'RESERVATION_CHANGED'});
+  assert.deepEqual(tasks[0],guardado);
+  const vigente=agenda.suggest('a',request)[1];
+  agenda.review('a','unschedule');
+  assert.throws(()=>agenda.reserve('a',request,vigente),{code:'RESERVATION_CHANGED'});
+  assert.deepEqual(tasks[0].timeBlocks,[]);
+  agenda.reserve('a',request,agenda.suggest('a',request)[1]);
+  assert.equal(tasks[0].completed,false);
+});

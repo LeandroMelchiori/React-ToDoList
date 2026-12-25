@@ -88,7 +88,12 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
     review(id,action) {
       const task=pending(id);
       if(action==='complete') {task.completed=true; task.completedAt=now.toString();}
-      else if(action==='unschedule') {task.timeBlocks=[]; task.dueDate=null; task.followUpDate=null;}
+      else if(action==='unschedule') {
+        task.timeBlocks=[];
+        task.dueDate=null;
+        task.followUpDate=null;
+        task.reservationVersion=(task.reservationVersion ?? 0)+1;
+      }
       else if(action==='archive') {
         task.archivedAt=now.toString();
         task.timeBlocks=task.timeBlocks.filter(b=>storedInterval(b).end.epochMilliseconds<=now.epochMilliseconds);
@@ -119,18 +124,24 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
         tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
     suggest(id,request) {
+      const reservationVersion=pending(id).reservationVersion ?? 0;
       const options=[];
       for(const slot of available(id,request)) {
-        options.push(slot);
+        options.push({...slot,reservationVersion});
         if(options.length===3) break;
       }
       return options;
     },
     reserve(id,request,choice) {
+      const task=pending(id);
+      const version=task.reservationVersion ?? 0;
+      if(choice?.reservationVersion!==version)
+        throw Object.assign(Error('La reserva cambió.'),{code:'RESERVATION_CHANGED'});
       for(const slot of available(id,request)) {
         if(slot.startsAt!==choice?.startsAt || slot.endsAt!==choice?.endsAt) continue;
         const utc=project({start:Temporal.Instant.from(slot.startsAt),end:Temporal.Instant.from(slot.endsAt)},'UTC');
-        pending(id).timeBlocks=[{id:crypto.randomUUID(),...utc}];
+        task.timeBlocks=[{id:crypto.randomUUID(),...utc}];
+        task.reservationVersion=version+1;
         return;
       }
       throw Object.assign(new Error('Ese horario ya no está disponible.'),{code:'SLOT_UNAVAILABLE'});

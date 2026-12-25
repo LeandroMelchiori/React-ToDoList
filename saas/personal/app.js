@@ -9,6 +9,7 @@ async function api(method, args = []) {
   if (response.status === 403 && document.querySelector('form[action="/auth/logout"]')) {
     location.replace('/');
   }
+  if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
   if (response.status===409) throw Error(method==='confirmLite' ? 'Conflicto: cambió la agenda. Actualizá la vista previa antes de confirmar.' : 'Ese hueco ya no está disponible. Volvé a buscar.');
   if (response.status===422) throw Error('El archivo no es un respaldo Lite compatible.');
   if (response.status===413) throw Error('El archivo supera el límite de importación.');

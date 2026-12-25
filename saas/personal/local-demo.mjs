@@ -12,7 +12,8 @@ const verifySession=async req=>sessions.get(req.headers.cookie?.match(/(?:^|; )f
 const origin='http://127.0.0.1:4190';
 const waitingCheck=process.argv.includes('--check-wait');
 const weekCheck=process.argv.includes('--check-week');
-const check=weekCheck || waitingCheck || process.argv.includes('--check');
+const conflictCheck=process.argv.includes('--check-conflict');
+const check=conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
 let instant='2026-07-02T01:35:00Z';
 const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
@@ -39,6 +40,31 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(conflictCheck) {
+    const nombre='Revisar muestra';
+    const fila=p=>p.locator('#tasks li').filter({hasText:nombre});
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill(nombre);
+    await mobile.getByLabel('Nombre').press('Enter');
+    for(const p of [mobile,desktop]) {
+      await fila(p).getByRole('button',{name:'Encontrar tiempo'}).click();
+      await p.getByLabel('Disponible desde').fill('22:45');
+      await p.getByLabel('Disponible hasta').fill('23:45');
+      await p.getByText('Buscar huecos').click();
+    }
+    await desktop.getByRole('radio').last().check();
+    await mobile.getByText('Confirmar reserva').click();
+    await expect(fila(mobile)).toContainText('22:45–23:15');
+    await desktop.getByText('Confirmar reserva').click();
+    await expect(desktop.getByRole('alert')).toContainText('La reserva de esta tarea cambió');
+    await desktop.getByText('Cancelar',{exact:true}).first().click();
+    await expect(fila(desktop)).toContainText('22:45–23:15');
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    await desktop.reload();
+    await expect(fila(desktop)).toContainText('22:45–23:15');
+    await expect(fila(desktop)).toContainText('Pendiente');
+    console.log('PASS oferta obsoleta rechazada; reserva original pendiente y durable en dos perfiles');
   } else if(weekCheck) {
     const name='Preparar muestra';
     async function create(title) {
