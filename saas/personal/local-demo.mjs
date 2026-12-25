@@ -13,7 +13,8 @@ const origin='http://127.0.0.1:4190';
 const waitingCheck=process.argv.includes('--check-wait');
 const weekCheck=process.argv.includes('--check-week');
 const conflictCheck=process.argv.includes('--check-conflict');
-const check=conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
+const retryCheck=process.argv.includes('--check-create-retry');
+const check=retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
 let instant='2026-07-02T01:35:00Z';
 const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
@@ -40,6 +41,49 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(retryCheck) {
+    const nombre='Mismo título ficticio';
+    const tareas=p=>p.locator('#tasks li').filter({hasText:nombre});
+    const envios=[];
+    mobile.on('request',req=>{
+      if(req.url()===origin+'/api/create') envios.push(req.postDataJSON());
+    });
+    let recibo;
+    await mobile.route('**/api/create',async ruta=>{
+      const guardada=await ruta.fetch();
+      assert.equal(guardada.status(),200);
+      recibo=await guardada.json();
+      await ruta.abort('connectionreset');
+    },{times:1});
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill(nombre);
+    await mobile.locator('#submit').click();
+    await expect(mobile.getByRole('alert')).toBeVisible();
+    await expect(tareas(desktop)).toHaveCount(1);
+    await mobile.context().setOffline(true);
+    await expect(mobile.locator('#connection')).toContainText('Sin conexión');
+    await expect(mobile.locator('#submit')).toBeDisabled();
+    await stop(); stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    await mobile.context().setOffline(false);
+    await expect(mobile.locator('#connection')).toHaveText('En línea');
+    assert.equal(envios.length,1);
+    const confirmacion=mobile.waitForResponse(r=>r.url()===origin+'/api/create');
+    await mobile.locator('#submit').click();
+    assert.equal(await (await confirmacion).json(),recibo);
+    assert.deepEqual(envios[0],envios[1]);
+    await expect(mobile.locator('dialog[aria-labelledby="title"]')).not.toBeVisible();
+    assert.equal((await (await desktop.request.get(origin+'/api/read')).json()).tasks.length,1);
+    const otro=await open(other,{width:390,height:844});
+    const enviar=(p,data)=>p.request.post(origin+'/api/create',{headers:{Origin:origin},data});
+    assert.equal((await enviar(otro,envios[0])).status(),403);
+    assert.equal((await enviar(mobile,['Otro título',envios[0][1]])).status(),409);
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill(nombre);
+    await mobile.locator('#submit').click();
+    await expect(tareas(desktop)).toHaveCount(2);
+    assert.notEqual(envios[2][1],envios[0][1]);
+    console.log('PASS respuesta perdida, reconexión sin envío automático, recibo tras reinicio, homónimos y denegación a otra identidad');
   } else if(conflictCheck) {
     const nombre='Revisar muestra';
     const fila=p=>p.locator('#tasks li').filter({hasText:nombre});

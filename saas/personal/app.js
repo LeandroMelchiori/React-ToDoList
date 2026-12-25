@@ -10,6 +10,7 @@ async function api(method, args = []) {
     location.replace('/');
   }
   if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
+  if (response.status===409 && method==='create') throw Error('Esta operación ya se usó con otro nombre. Cerrá el formulario y revisá tus tareas.');
   if (response.status===409) throw Error(method==='confirmLite' ? 'Conflicto: cambió la agenda. Actualizá la vista previa antes de confirmar.' : 'Ese hueco ya no está disponible. Volvé a buscar.');
   if (response.status===422) throw Error('El archivo no es un respaldo Lite compatible.');
   if (response.status===413) throw Error('El archivo supera el límite de importación.');
@@ -18,7 +19,7 @@ async function api(method, args = []) {
 }
 const agenda = {
   read: () => api('read'),
-  create: title => api('create',[title]),
+  create: (title,operationId) => api('create',[title,operationId]),
   suggest: (id, request) => api('suggest',[id,request]),
   reserve: (id, request, slot) => api('reserve',[id,request,slot])
 };
@@ -27,6 +28,7 @@ const dialog = document.querySelector('dialog');
 const status = $('notice');
 const error = document.querySelector('[role=alert]');
 let view, schedulingFollowUp=false;
+let createOperation, submitting=false;
 let generation=0, selected, options = [];
 function node(tag,content) {
   const el = document.createElement(tag);
@@ -45,11 +47,18 @@ async function render() {
     $('create').disabled=true;
     $('import-open').disabled=true;
     if ($('import-dialog').open) $('import-dialog').close();
-    if (dialog.open) dialog.close();
+    if (dialog.open && createOperation && !selected) {
+      $('submit').disabled=true;
+      error.textContent='Sin conexión. Al volver, podés reintentar esta creación.';
+    } else if (dialog.open) dialog.close();
     return;
   }
   if (token!==generation) return;
   $('connection').textContent='En línea';
+  if(dialog.open && createOperation && !submitting) {
+    $('submit').disabled=false;
+    if(!view) error.textContent='Conexión recuperada. Podés reintentar para confirmar esta creación.';
+  }
   $('create').disabled=false;
   $('import-open').disabled=false;
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
@@ -163,6 +172,8 @@ function openFollowUp(task) {
 function open(task) {
   schedulingFollowUp=false;
   selected=task;
+  createOperation=undefined;
+  $('submit').disabled=false;
   reset();
   $('fields').replaceChildren();
   $('title').textContent=task ? 'Encontrar tiempo · '+task.text : 'Crear tarea';
@@ -192,13 +203,22 @@ function open(task) {
 $('fields').oninput=()=>{if(!schedulingFollowUp) reset();};
 $('create').onclick=()=>open(null);
 $('cancel').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>{createOperation=undefined;});
 dialog.querySelector('form').onsubmit=async event=>{
   event.preventDefault();
+  if(submitting || !view) return;
+  submitting=true;
   $('submit').disabled=true;
   try {
     let focusId=selected?.id;
     if (schedulingFollowUp) await api('followUp',[selected.id,$('follow-date').value]);
-    else if (!selected) focusId=await agenda.create($('name').value);
+    else if (!selected) {
+      const title=$('name').value.trim();
+      if(!createOperation || createOperation.title!==title)
+        createOperation={title,id:crypto.randomUUID()};
+      $('name').readOnly=true;
+      focusId=await agenda.create(title,createOperation.id);
+    }
     else {
       const request={duration:Number($('duration').value),deadline:$('deadline').value,from:$('from').value,until:$('until').value};
       if(request.from>=request.until) throw Error('Elegí un horario final posterior al inicial.');
@@ -226,7 +246,11 @@ dialog.querySelector('form').onsubmit=async event=>{
     if(schedulingFollowUp) $('waiting-count').focus();
     else document.querySelector('[data-task-id="'+CSS.escape(focusId)+'"] button')?.focus();
   } catch (problem) { if(!schedulingFollowUp) reset(); error.textContent=problem.message; }
-  finally { $('submit').disabled=false; }
+  finally {
+    submitting=false;
+    if($('name')) $('name').readOnly=false;
+    $('submit').disabled=!view;
+  }
 };
 render();
 

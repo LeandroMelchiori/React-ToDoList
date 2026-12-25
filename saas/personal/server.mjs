@@ -58,7 +58,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
       res.end(content);
     } catch (error) {
       if(error.code==='RESERVATION_CHANGED') return fail(412);
-      fail(['SLOT_UNAVAILABLE','IMPORT_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
+      fail(['SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
     }
   };
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);

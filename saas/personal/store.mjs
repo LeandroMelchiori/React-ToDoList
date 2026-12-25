@@ -14,6 +14,10 @@ export function openPool() {
 }
 export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
+  await pool.query(`CREATE TABLE IF NOT EXISTS personal_create_receipt (
+    owner text REFERENCES personal_agenda(owner) ON DELETE CASCADE,
+    operation_id uuid NOT NULL, request_digest text NOT NULL, task_id text NOT NULL,
+    PRIMARY KEY(owner,operation_id))`);
 }
 const defaultZone = 'America/Argentina/Buenos_Aires';
 const hhmm = time => time.toPlainTime().toString({smallestUnit:'minute'});
@@ -237,6 +241,26 @@ async function importLite(method,args,tasks,owner) {
   return {added:additions.length,skipped:summary.skipped.length};
 }
 
+// Called inside the transaction after locking this owner's agenda.
+async function createOnce(db,owner,agenda,title,operationId) {
+  if(typeof title!=='string' || typeof operationId!=='string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId))
+    throw Error('Solicitud de creación inválida');
+  const fingerprint=digest(title.trim());
+  const {rows}=await db.query(
+    'SELECT request_digest,task_id FROM personal_create_receipt WHERE owner=$1 AND operation_id=$2',
+    [owner,operationId]);
+  if(rows.length) {
+    if(rows[0].request_digest!==fingerprint)
+      throw Object.assign(Error('La operación ya se usó con otro nombre'),{code:'CREATE_CONFLICT'});
+    return rows[0].task_id;
+  }
+  const id=await agenda.create(title);
+  await db.query('INSERT INTO personal_create_receipt(owner,operation_id,request_digest,task_id) VALUES ($1,$2,$3,$4)',
+    [owner,operationId,fingerprint,id]);
+  return id;
+}
+
 export async function operate(pool,owner,method,args,options) {
   const db=await pool.connect();
   try {
@@ -246,7 +270,10 @@ export async function operate(pool,owner,method,args,options) {
     const tasks=row.rows[0].tasks;
     const agenda=personalAgenda(tasks,options);
     const importing=method==='previewLite' || method==='confirmLite';
-    const result=importing ? await importLite(method,args,tasks,owner) : await agenda[method](...args);
+    let result;
+    if(method==='create' && args.length!==1) result=await createOnce(db,owner,agenda,...args);
+    else if(importing) result=await importLite(method,args,tasks,owner);
+    else result=await agenda[method](...args);
     if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
