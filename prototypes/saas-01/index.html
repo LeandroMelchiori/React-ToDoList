@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoy · TaskFlow</title><link rel="stylesheet" href="style.css">
+<header><div class="brand"><b aria-hidden="true">✓</b> TaskFlow</div><button id="theme">Modo oscuro</button></header>
+<main><div class="lead"><div><p class="date">Martes · 15 de diciembre</p><h1>Hoy</h1></div><button class="primary" id="create">＋ Crear</button></div>
+<div class="layout"><section aria-labelledby="agenda"><h2 id="agenda">Próximo compromiso</h2><div id="event"></div></section>
+<section aria-labelledby="tasks"><h2 id="tasks">Mis tareas</h2><ul id="list"></ul><p id="empty" hidden>Todavía no tenés tareas para hoy.</p></section></div>
+<div class="feedback"><span role="status" id="status"></span> <button id="undo" hidden>Deshacer reserva</button></div></main>
+<dialog id="dialog" aria-labelledby="title"><form id="form"><h2 id="title"></h2><div id="fields"></div><p role="alert" id="error"></p><footer><button type="button" id="cancel">Cancelar</button><button class="primary" id="confirm"></button></footer></form></dialog>
+<script src="app.js"></script></html>
