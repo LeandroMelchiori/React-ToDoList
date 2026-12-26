@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {chromium,expect} from '@playwright/test';
+import {start} from './server.mjs';
+
+if(process.env.NODE_ENV!=='development' || process.env.PGHOST!=='127.0.0.1') throw Error('Solo ensayo local');
+const allowed={issuer:'fixture.local',subject:randomUUID()};
+const sesiones=new Map();
+const opciones={allowed,verifySession:req=>sesiones.get(req.headers.cookie)};
+let cerrar=await start(opciones),browser;
+const origen='http://127.0.0.1:4190';
+try {
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+  async function perfil(width,identidad) {
+    const contexto=await browser.newContext({viewport:{width,height:844}});
+    const token=randomUUID();
+    sesiones.set('fixture='+token,identidad);
+    await contexto.addCookies([{name:'fixture',value:token,url:origen,httpOnly:true}]);
+    const p=await contexto.newPage();await p.goto(origen);return p;
+  }
+  const movil=await perfil(390,allowed),pc=await perfil(1280,allowed);
+  const otra=await perfil(390,{...allowed,subject:'otra'});
+  const consultar=(page,datos)=>page.request.post(origen+'/api/formacion',{headers:{Origin:origen},data:datos});
+  assert.equal((await consultar(otra,['leer'])).status(),403);
+  assert.equal((await consultar(otra,['activar',0])).status(),403);
+  const click=(p,n)=>p.getByRole('button',{name:n,exact:true}).click();
+  await movil.locator('#training summary').focus();
+  await movil.keyboard.press('Enter');
+  await click(movil,'Activar Formación');await click(movil,'Nueva ficha');
+  await movil.getByLabel('Tema',{exact:true}).fill('Cerámica de muestra');
+  await movil.getByLabel('Área',{exact:true}).fill('Oficio');
+  await movil.getByLabel('Próximo paso de práctica').fill('Modelar una pieza');
+  await movil.getByLabel('Enlace al material').fill('https://example.org/material.pdf');
+  await movil.getByLabel(/Notas Markdown/).fill('# Preguntas\n- ¿Qué cambió?\n<b>Texto literal</b>');
+  await click(movil,'Guardar ficha');
+  await expect(movil.getByRole('heading',{name:'Preguntas'})).toBeVisible();
+  await expect(movil.getByText('<b>Texto literal</b>',{exact:true})).toBeVisible();
+  await expect(movil.getByText('Prácticas realizadas: 0')).toBeVisible();
+  const ficha=(await (await consultar(movil,['leer'])).json()).fichas[0];
+  assert.equal((await consultar(movil,['editar',2,ficha.id,{...ficha,material:'file:///ejemplo'}])).status(),400);
+  await click(movil,'Registrar práctica');await click(movil,'Editar ficha');
+  await movil.getByLabel('Prioridad').selectOption('Alta');await click(movil,'Guardar ficha');
+  await pc.locator('#training summary').click();
+  await expect(pc.getByText('Prácticas realizadas: 1')).toBeVisible();
+  assert.equal(await movil.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await click(movil,'Preparar tarea');await click(movil,'Cancelar');
+  await expect(pc.locator('#tasks li')).toHaveCount(0);
+  await click(movil,'Preparar tarea');await click(movil,'Crear tarea');
+  await expect(pc.locator('#tasks li')).toHaveCount(1);
+  await expect(pc.locator('#tasks')).toContainText('Pendiente');
+  await expect(pc.locator('#tasks')).not.toContainText('Reservado');
+  await expect(pc.getByRole('button',{name:'Encontrar tiempo'})).toBeVisible();
+  const descarga=pc.waitForEvent('download');await click(pc,'Exportar JSON');
+  const copia=JSON.parse(await readFile(await (await descarga).path(),'utf8'));
+  assert.equal(copia.fichas[0].practicas,1);assert.equal(copia.fichas[0].prioridad,'Alta');
+  await click(movil,'Desactivar Formación');
+  await expect(pc.getByRole('button',{name:'Activar Formación'})).toBeVisible();
+  assert.equal((await (await consultar(pc,['leer'])).json()).fichas,undefined);
+  await cerrar();cerrar=await start(opciones);await pc.reload();await pc.locator('#training summary').click();
+  await click(pc,'Activar Formación');await expect(pc.getByText('Cerámica de muestra')).toBeVisible();
+  pc.once('dialog',d=>d.accept());await click(pc,'Eliminar ficha');
+  await expect(pc.getByText('Cerámica de muestra')).toHaveCount(0);
+  await expect(pc.locator('#tasks li')).toHaveCount(1);
+  console.log('PASS Formación, CRUD, dos perfiles, identidad, reinicio, exportación, práctica y tarea pendiente sin reserva');
+} finally {await browser?.close();await cerrar();}
