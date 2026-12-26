@@ -34,7 +34,8 @@ async function actualizar() {
   const reunion=vista.reunion;
   if(reunion?.puedeProponer) boton('Proponer reunión','proponer');
   if(reunion?.estado) {
-    texto('p','14 julio · 10:00–10:30 UTC · '+reunion.estado);
+    const fecha=reunion.inicio ? reunion.inicio.slice(0,10) : '14 julio';
+    texto('p',fecha+' · 10:00–10:30 UTC · '+reunion.estado);
     texto('p',reunion.aceptadas+' de 3 aceptaciones');
     if(reunion.puedeAceptar) boton('Aceptar reunión','confirmar',reunion.id);
   }

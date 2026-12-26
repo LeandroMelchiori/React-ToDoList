@@ -1,4 +1,5 @@
-import {prepararGrupo,consultarGrupo,cambiarGrupo} from './grupo-sql.mjs';
+import {prepararReunion,vistaEquipo,votarReunion} from './reunion-sql.mjs';
+import {prepararGrupo,cambiarGrupo} from './grupo-sql.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -7,6 +8,7 @@ import {intervalos,ventana} from './permiso.mjs';
 // Una única ventana ficticia y un único par de identidades en esta base de ensayo.
 export async function preparar(db) {
   await prepararGrupo(db);
+  await prepararReunion(db);
   await db.query(`CREATE TABLE IF NOT EXISTS disponibilidad_lab (
     titular text PRIMARY KEY, destinatario text NOT NULL, invitacion uuid NOT NULL,
     aceptada boolean NOT NULL DEFAULT false, tramos jsonb NOT NULL);
@@ -65,12 +67,15 @@ export async function servir(db,sesiones,puerto=0) {
             const r=await fetch('/grupo/vista'); if(!r.ok) throw Error(); return r.json();
           };
           window.operar=async(a,v)=>{
-            const r=await fetch('/grupo/'+encodeURIComponent(a)+'/'+encodeURIComponent(v),{method:'POST'});
+            const r=await fetch('/grupo/'+encodeURIComponent(a)+(v===undefined?'':'/'+encodeURIComponent(v)),{method:'POST'});
             if(!r.ok) throw Error('Operación no disponible');
           };`);
         }
-        if(req.method==='GET' && req.url==='/grupo/vista') return responder(200,await consultarGrupo(db,actor));
+        if(req.method==='GET' && req.url==='/grupo/vista') return responder(200,await vistaEquipo(db,actor));
         if(req.method!=='POST' || req.headers.origin!==origen) return responder(403,null);
+        if(req.url==='/grupo/proponer') return responder(await votarReunion(db,actor,'proponer'),null);
+        const voto=/^\/grupo\/confirmar\/([0-9a-f-]{36})$/.exec(req.url);
+        if(voto) return responder(await votarReunion(db,actor,'confirmar',voto[1]),null);
         const ruta=/^\/grupo\/(invitar|revocar|unirse)\/([a-zA-Z0-9-]{1,64})$/.exec(req.url);
         return responder(ruta?await cambiarGrupo(db,actor,ruta[1],ruta[2]):404,null);
       }
