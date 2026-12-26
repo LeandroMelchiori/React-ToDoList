@@ -1,3 +1,4 @@
+import {prepararFormacion,formacion} from './formacion-store.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import {configuration,authentication} from './oidc.mjs';
@@ -12,6 +13,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
   const root=fileURLToPath(new URL('./dist/',import.meta.url));
   const pool=openPool();
   await init(pool);
+  await prepararFormacion(pool);
   const handler=async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     const fail=code=>{res.writeHead(code);res.end();};
@@ -29,19 +31,19 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
+        if(!['formacion','read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
           if(req.headers.origin!==origin || req.headers['content-type']!=='application/json') return fail(403);
-          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : 4096;
+          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : method==='formacion' ? 65536 : 4096;
           const chunks=[];
           let size=0;
           for await(const chunk of req){size+=chunk.length;if(size>limit) return fail(413);chunks.push(chunk);}
           try {args=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return fail(400);}
           if(!Array.isArray(args)) return fail(400);
         }
-        const result=await operate(pool,owner,method,args,calendarOptions);
+        const result=method==='formacion' ? await formacion(pool,owner,args) : await operate(pool,owner,method,args,calendarOptions);
         res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify(result));
       }
@@ -58,7 +60,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
       res.end(content);
     } catch (error) {
       if(error.code==='RESERVATION_CHANGED') return fail(412);
-      fail(['SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
+      fail(['FORMACION_CONFLICT','SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
     }
   };
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);

@@ -1,3 +1,4 @@
+import {iniciarFormacion} from './formacion.js';
 async function api(method, args = []) {
   let response;
   try { response = await fetch('/api/' + method, {
@@ -10,6 +11,7 @@ async function api(method, args = []) {
     location.replace('/');
   }
   if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
+  if (response.status===409 && method==='formacion') throw Error('La ficha cambió en otra sesión. Volvé a abrir Formación para actualizar.');
   if (response.status===409 && method==='create') throw Error('Esta operación ya se usó con otro nombre. Cerrá el formulario y revisá tus tareas.');
   if (response.status===409) throw Error(method==='confirmLite' ? 'Conflicto: cambió la agenda. Actualizá la vista previa antes de confirmar.' : 'Ese hueco ya no está disponible. Volvé a buscar.');
   if (response.status===422) throw Error('El archivo no es un respaldo Lite compatible.');
@@ -323,3 +325,5 @@ $('import-confirm').onclick=async()=>{
   }
 };
 importDialog.oncancel=event=>{if($('import-close').disabled) event.preventDefault();};
+
+iniciarFormacion(args=>api('formacion',args),nombre=>{open(null); $('name').value=nombre;});
