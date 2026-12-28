@@ -1,3 +1,4 @@
+import {detalleAprendizaje} from './aprendizaje.js';
 import './formacion.css';
 const campos=[
   ['tema','Tema',120],['area','Área',100],['prioridad','Prioridad',['Alta','Media','Baja']],
@@ -73,7 +74,7 @@ export function iniciarFormacion(api,crearTarea) {
   async function exportar() {
     const actual=await api(['leer']);
     if(!actual.activa) {vista=actual;mostrar();return;}
-    const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,fichas:actual.fichas},null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([JSON.stringify({version:2,fichas:actual.fichas},null,2)],{type:'application/json'}));
     const enlace=elemento('a');enlace.href=url;enlace.download='formacion.json';enlace.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -86,12 +87,8 @@ export function iniciarFormacion(api,crearTarea) {
       tarjeta.append(elemento('h3',ficha.tema),elemento('p',[ficha.area,ficha.prioridad,ficha.estado].filter(Boolean).join(' · ')));
       if(ficha.objetivo) tarjeta.append(elemento('p',ficha.objetivo));
       tarjeta.append(elemento('p','Próximo paso: '+ficha.practica),notasMarkdown(ficha.notas));
-      if(ficha.material) {
-        const enlace=elemento('a','Abrir material');
-        enlace.href=ficha.material;enlace.target='_blank';enlace.rel='noopener noreferrer';tarjeta.append(enlace);
-      }
       tarjeta.append(elemento('p','Prácticas realizadas: '+ficha.practicas),
-        boton('Registrar práctica',()=>cambiar('practicar',ficha.id)),
+        ...detalleAprendizaje(ficha,cambiar,boton,crearTarea),
         boton('Preparar tarea',()=>crearTarea(ficha.practica)),boton('Editar ficha',()=>formulario(ficha)),
         boton('Eliminar ficha',()=>{if(confirm('¿Eliminar esta ficha de Formación?')) return cambiar('eliminar',ficha.id);}));
       panel.append(tarjeta);
@@ -104,7 +101,7 @@ export function iniciarFormacion(api,crearTarea) {
     try {
       const nueva=await api(['leer']);
       if(actual!==turno || !seccion.open || ocupado) return;
-      if(!vista || vista.activa!==nueva.activa || (!panel.querySelector('form') && nueva.revision!==vista.revision)) {
+      if(!vista || vista.activa!==nueva.activa || (!panel.querySelector(':scope > form, article details[open]') && nueva.revision!==vista.revision)) {
         vista=nueva;mostrar();
       }
     } catch(error) {

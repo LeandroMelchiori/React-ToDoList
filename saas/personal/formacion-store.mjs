@@ -1,3 +1,4 @@
+import {ampliarFicha,cambiarAprendizaje} from './aprendizaje-store.mjs';
 import {randomUUID} from 'node:crypto';
 
 export async function prepararFormacion(db) {
@@ -24,7 +25,7 @@ function fichaValida(datos) {
 
 export async function formacion(db,titular,[accion,revision,id,datos]) {
   const consulta='SELECT activa,revision,fichas FROM personal_formacion WHERE titular=$1';
-  const vista=fila=>fila?.activa ? fila : {activa:false,revision:fila?.revision??0};
+  const vista=fila=>fila?.activa ? {...fila,fichas:fila.fichas.map(ampliarFicha)} : {activa:false,revision:fila?.revision??0};
   if(accion==='leer') return vista((await db.query(consulta,[titular])).rows[0]);
   const c=await db.connect();
   try {
@@ -36,12 +37,12 @@ export async function formacion(db,titular,[accion,revision,id,datos]) {
     if(accion==='activar' || accion==='desactivar') fila.activa=accion==='activar';
     else if(accion==='crear') fila.fichas.push({...fichaValida(datos),id:randomUUID(),practicas:0});
     else {
+      fila.fichas=fila.fichas.map(ampliarFicha);
       const ficha=fila.fichas.find(item=>item.id===id);
       if(!ficha) throw Error('Ficha inexistente');
       if(accion==='editar') Object.assign(ficha,fichaValida(datos));
-      else if(accion==='practicar') ficha.practicas++;
       else if(accion==='eliminar') fila.fichas=fila.fichas.filter(item=>item.id!==id);
-      else throw Error('Acción inválida');
+      else cambiarAprendizaje(ficha,accion,datos);
     }
     fila.revision++;
     await c.query('UPDATE personal_formacion SET activa=$2,revision=$3,fichas=$4 WHERE titular=$1',
