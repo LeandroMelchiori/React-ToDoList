@@ -95,13 +95,56 @@ try {
   assert.equal(exportada.historial[0].fecha,'2026-07-02');
   assert.equal(exportada.historial[0].aprendido,'Ajustar la humedad');
   assert.equal(exportada.dominio,'Aplicar');
+  await abrir(pc,'Repasos espaciados');
+  await pc.getByLabel('Próxima fecha sugerida').fill('2027-05-03');
+  await pc.getByLabel('Intervalo',{exact:true}).selectOption('14');
+  await click(pc,'Guardar sugerencia');
+  await expect(pc.getByText('Repaso sugerido · 2027-05-03')).toBeVisible();
+  await abrir(pc,'Repaso sugerido');
+  await click(pc,'Sugerir próximo intervalo');
+  const fechaBase=new Date();
+  const hoy=new Date(fechaBase.getTime()-fechaBase.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const avance=new Date(hoy>'2027-05-03'?hoy:'2027-05-03');
+  avance.setUTCDate(avance.getUTCDate()+14);
+  const siguiente=avance.toISOString().slice(0,10);
+  await expect(pc.getByText('Repaso sugerido · '+siguiente)).toBeVisible();
+  const nueva={...exportada,id:randomUUID(),tema:'Técnica de muestra'};
+  const respaldo={version:2,fichas:[{...exportada,repaso:{dias:14,fecha:siguiente}},nueva]};
+  async function seleccionar(p,datos) {
+    await p.getByLabel(/Respaldo JSON de Formación/).setInputFiles({
+      name:'muestra.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(datos))});
+  }
+  for(const ancho of [320,390,1280]) {
+    await pc.setViewportSize({width:ancho,height:844});
+    await pc.getByRole('button',{name:'Importar JSON'}).focus();
+    await pc.keyboard.press('Enter');
+    await expect(pc.getByLabel(/Respaldo JSON de Formación/)).toBeFocused();
+    await seleccionar(pc,respaldo);
+    await expect(pc.getByText('1 nuevas · 1 duplicadas · 0 en conflicto.')).toBeVisible();
+    assert.equal(await pc.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await pc.keyboard.press('Escape');
+    await expect(pc.getByRole('button',{name:'Importar JSON'})).toBeFocused();
+  }
+  await click(pc,'Importar JSON');await seleccionar(pc,respaldo);
+  await expect(pc.getByRole('button',{name:'Confirmar fichas nuevas'})).toBeEnabled();
+  const ahora=await (await consultar(movil,['leer'])).json();
+  assert.equal((await consultar(movil,['configurarRepaso',ahora.revision,ficha.id,null])).status(),200);
+  await click(pc,'Confirmar fichas nuevas');
+  await expect(pc.getByText(/No se pudo confirmar/)).toBeVisible();
+  await seleccionar(pc,respaldo);await expect(pc.getByText('1 nuevas · 0 duplicadas · 1 en conflicto.')).toBeVisible();
+  await click(pc,'Confirmar fichas nuevas');await expect(pc.getByRole('dialog')).toHaveCount(0);
+  const restaurada=(await (await consultar(pc,['leer'])).json()).fichas;
+  assert.deepEqual(restaurada,[exportada,nueva]);
+  assert.equal((await consultar(otra,['importar',0,null,respaldo])).status(),403);
+  await expect(pc.locator('#tasks li')).toHaveCount(1);
+  await expect(movil.getByText('Técnica de muestra',{exact:true})).toBeVisible();
   await click(movil,'Desactivar Formación');
   await expect(pc.getByRole('button',{name:'Activar Formación'})).toBeVisible();
   assert.equal((await (await consultar(pc,['leer'])).json()).fichas,undefined);
   await cerrar();cerrar=await start(opciones);await pc.reload();await pc.locator('#training summary').click();
   await click(pc,'Activar Formación');await expect(pc.getByText('Cerámica de muestra')).toBeVisible();
   assert.deepEqual((await (await consultar(pc,['leer'])).json()).fichas[0],exportada);
-  pc.once('dialog',d=>d.accept());await click(pc,'Eliminar ficha');
+  pc.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Eliminar ficha'}).first().click();
   await expect(pc.getByText('Cerámica de muestra')).toHaveCount(0);
   await expect(pc.locator('#tasks li')).toHaveCount(1);
   console.log('PASS Formación, CRUD, dos perfiles, identidad, reinicio, exportación, práctica y tarea pendiente sin reserva');
