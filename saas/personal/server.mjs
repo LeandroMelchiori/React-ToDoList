@@ -36,7 +36,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         let args=[];
         if(req.method==='POST'){
           if(req.headers.origin!==origin || req.headers['content-type']!=='application/json') return fail(403);
-          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : method==='formacion' ? 65536 : 4096;
+          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : method==='formacion' ? 2200000 : 4096;
           const chunks=[];
           let size=0;
           for await(const chunk of req){size+=chunk.length;if(size>limit) return fail(413);chunks.push(chunk);}

@@ -10,3 +10,7 @@
 #training-view article details {border-top:1px solid var(--line);padding:.6rem 0}
 #training-view article summary {font-weight:600}
 #training-view article details form {max-width:32rem}
+@media(max-width:390px) {
+  main .lead {flex-wrap:wrap}
+  main .lead .date {overflow-wrap:anywhere}
+}

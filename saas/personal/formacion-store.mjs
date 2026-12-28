@@ -1,3 +1,4 @@
+import {planImportacion,repasoValido} from './respaldo-formacion.mjs';
 import {ampliarFicha,cambiarAprendizaje} from './aprendizaje-store.mjs';
 import {randomUUID} from 'node:crypto';
 
@@ -34,7 +35,15 @@ export async function formacion(db,titular,[accion,revision,id,datos]) {
     const fila=(await c.query(consulta+' FOR UPDATE',[titular])).rows[0];
     if(!fila || (!fila.activa && accion!=='activar')) throw Error('Módulo desactivado');
     if(fila.revision!==revision) throw Object.assign(Error('Actualizar ficha'),{code:'FORMACION_CONFLICT'});
-    if(accion==='activar' || accion==='desactivar') fila.activa=accion==='activar';
+    if(accion==='previsualizar' || accion==='importar') {
+      const plan=planImportacion(datos,fila.fichas);
+      if(accion==='previsualizar' || !plan.nuevas.length) {
+        await c.query('COMMIT');
+        return accion==='previsualizar' ? {revision,nuevas:plan.nuevas.map(f=>f.tema),duplicadas:plan.duplicadas,conflictos:plan.conflictos} : vista(fila);
+      }
+      fila.fichas.push(...plan.nuevas);
+    }
+    else if(accion==='activar' || accion==='desactivar') fila.activa=accion==='activar';
     else if(accion==='crear') fila.fichas.push({...fichaValida(datos),id:randomUUID(),practicas:0});
     else {
       fila.fichas=fila.fichas.map(ampliarFicha);
@@ -42,6 +51,11 @@ export async function formacion(db,titular,[accion,revision,id,datos]) {
       if(!ficha) throw Error('Ficha inexistente');
       if(accion==='editar') Object.assign(ficha,fichaValida(datos));
       else if(accion==='eliminar') fila.fichas=fila.fichas.filter(item=>item.id!==id);
+      else if(accion==='configurarRepaso') {
+        if(datos===null) delete ficha.repaso;
+        else if(repasoValido(datos)) ficha.repaso=datos;
+        else throw Error('Repaso inválido');
+      }
       else cambiarAprendizaje(ficha,accion,datos);
     }
     fila.revision++;

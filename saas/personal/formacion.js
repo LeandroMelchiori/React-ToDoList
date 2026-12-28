@@ -1,3 +1,4 @@
+import {importarFormacion} from './importar-formacion.js';
 import {detalleAprendizaje} from './aprendizaje.js';
 import './formacion.css';
 const campos=[
@@ -45,7 +46,12 @@ export function iniciarFormacion(api,crearTarea) {
     ocupado=true;
     try {
       const respuesta=await api([accion,vista.revision,id,datos]);
-      if(seccion.open) {vista=respuesta; mostrar();}
+      if(seccion.open) {
+        vista=respuesta; mostrar();
+        const tarjeta=[...panel.querySelectorAll('article')].find(a=>a.dataset.ficha===id);
+        const destino=accion==='configurarRepaso' ? tarjeta?.querySelector('details:last-child summary') : tarjeta?.querySelector('h3');
+        (destino??panel.querySelector('button'))?.focus();
+      }
     } finally {ocupado=false;}
   }
   function formulario(ficha) {
@@ -80,11 +86,13 @@ export function iniciarFormacion(api,crearTarea) {
   }
   function mostrar() {
     panel.replaceChildren();mensaje.textContent='';
-    if(!vista.activa) {panel.append(boton('Activar Formación',()=>cambiar('activar')));return;}
-    panel.append(boton('Nueva ficha',()=>formulario()),boton('Exportar JSON',exportar));
+    if(!vista.activa) {document.querySelector('#formacion-importacion')?.close();panel.append(boton('Activar Formación',()=>cambiar('activar')));return;}
+    const importar=boton('Importar JSON',()=>importarFormacion(api,consultar,importar));
+    panel.append(boton('Nueva ficha',()=>formulario()),boton('Exportar JSON',exportar),importar);
     for(const ficha of vista.fichas) {
-      const tarjeta=elemento('article');
+      const tarjeta=elemento('article');tarjeta.dataset.ficha=ficha.id;
       tarjeta.append(elemento('h3',ficha.tema),elemento('p',[ficha.area,ficha.prioridad,ficha.estado].filter(Boolean).join(' · ')));
+      tarjeta.querySelector('h3').tabIndex=-1;
       if(ficha.objetivo) tarjeta.append(elemento('p',ficha.objetivo));
       tarjeta.append(elemento('p','Próximo paso: '+ficha.practica),notasMarkdown(ficha.notas));
       tarjeta.append(elemento('p','Prácticas realizadas: '+ficha.practicas),
@@ -105,7 +113,7 @@ export function iniciarFormacion(api,crearTarea) {
         vista=nueva;mostrar();
       }
     } catch(error) {
-      if(actual===turno) {vista=undefined;panel.replaceChildren();mensaje.textContent=error.message;}
+      if(actual===turno) {document.querySelector('#formacion-importacion')?.close();vista=undefined;panel.replaceChildren();mensaje.textContent=error.message;}
     }
   }
   seccion.ontoggle=consultar;

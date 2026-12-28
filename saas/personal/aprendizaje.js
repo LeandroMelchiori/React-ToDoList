@@ -57,5 +57,21 @@ export function detalleAprendizaje(f,cambiar,boton,crearTarea) {
   }
   nivel.value=f.dominio;label.append(nivel);form.append(label);
   guardar(form,'Guardar dominio',()=>cambiar('dominio',f.id,{nivel:nivel.value}));dominio.append(form);
-  return [biblioteca,plan,historia,dominio];
+  const repaso=seccion(f.repaso?'Repaso sugerido · '+f.repaso.fecha:'Repasos espaciados');
+  const preferencias=el('form'),dia=entrada(preferencias,'Próxima fecha sugerida','date');
+  dia.value=f.repaso?.fecha??fecha.value;
+  const frecuencia=el('label','Intervalo'),dias=el('select');
+  for(const n of [1,3,7,14,30]) {const o=el('option',n+' días');o.value=n;dias.append(o);}
+  dias.setAttribute('aria-label','Intervalo');
+  dias.value=f.repaso?.dias??7;frecuencia.append(dias);preferencias.append(frecuencia);
+  guardar(preferencias,'Guardar sugerencia',()=>cambiar('configurarRepaso',f.id,{dias:Number(dias.value),fecha:dia.value}));
+  repaso.append(preferencias);
+  if(f.repaso) {
+    repaso.append(boton('Sugerir próximo intervalo',()=>{
+      const proxima=new Date(f.repaso.fecha>fecha.value?f.repaso.fecha:fecha.value);
+      proxima.setUTCDate(proxima.getUTCDate()+f.repaso.dias);
+      return cambiar('configurarRepaso',f.id,{...f.repaso,fecha:proxima.toISOString().slice(0,10)});
+    }),boton('Quitar sugerencia',()=>cambiar('configurarRepaso',f.id,null)));
+  }
+  return [biblioteca,plan,historia,dominio,repaso];
 }
