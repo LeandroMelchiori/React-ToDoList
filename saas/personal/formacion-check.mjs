@@ -39,7 +39,40 @@ try {
   await expect(movil.getByText('Prácticas realizadas: 0')).toBeVisible();
   const ficha=(await (await consultar(movil,['leer'])).json()).fichas[0];
   assert.equal((await consultar(movil,['editar',2,ficha.id,{...ficha,material:'file:///ejemplo'}])).status(),400);
-  await click(movil,'Registrar práctica');await click(movil,'Editar ficha');
+  const abrir=(p,nombre)=>p.locator('article summary').filter({hasText:nombre}).click();
+  for(const nombre of ['Guía de modelado','Video de práctica']) {
+    await abrir(movil,'Biblioteca');
+    await movil.getByLabel('Nombre del material').fill(nombre);
+    await movil.getByLabel('URL del material').fill('https://example.org/guia');
+    await movil.getByLabel('Nota del material').fill('Probar con arcilla de muestra');
+    await click(movil,'Añadir material');
+    await expect(movil.getByLabel('Nombre del material')).toBeHidden();
+  }
+  for(const nombre of ['Preparar arcilla','Modelar un asa']) {
+    await abrir(movil,'Plan de estudio');
+    await movil.getByLabel('Paso o ejercicio').fill(nombre);
+    await click(movil,'Añadir paso');
+    await expect(movil.getByLabel('Paso o ejercicio')).toBeHidden();
+  }
+  await abrir(movil,'Plan de estudio');
+  await movil.getByRole('button',{name:'Marcar hecho'}).first().click();
+  await abrir(movil,'Plan de estudio');
+  await movil.getByRole('button',{name:'Preparar tarea del paso'}).last().click();
+  await expect(movil.getByLabel('Nombre',{exact:true})).toHaveValue('Modelar un asa');
+  await click(movil,'Cancelar');
+  await abrir(movil,'Prácticas e historial');
+  await movil.getByLabel('Fecha de práctica').fill('2026-07-02');
+  await movil.getByLabel('Resultado',{exact:true}).fill('Asa estable');
+  await movil.getByLabel('Dificultades').fill('Regular presión');
+  await movil.getByLabel('Conocimiento adquirido').fill('Ajustar la humedad');
+  await click(movil,'Registrar práctica');
+  await abrir(movil,'Dominio');
+  await movil.getByLabel('Nivel de dominio').selectOption('Aplicar');
+  await click(movil,'Guardar dominio');
+  await expect(movil.getByText('Dominio · Aplicar',{exact:true})).toBeVisible();
+  const desfasado=await consultar(movil,['dominio',2,ficha.id,{nivel:'Conocer'}]);
+  assert.equal(desfasado.status(),409);
+  await click(movil,'Editar ficha');
   await movil.getByLabel('Prioridad').selectOption('Alta');await click(movil,'Guardar ficha');
   await pc.locator('#training summary').click();
   await expect(pc.getByText('Prácticas realizadas: 1')).toBeVisible();
@@ -54,11 +87,20 @@ try {
   const descarga=pc.waitForEvent('download');await click(pc,'Exportar JSON');
   const copia=JSON.parse(await readFile(await (await descarga).path(),'utf8'));
   assert.equal(copia.fichas[0].practicas,1);assert.equal(copia.fichas[0].prioridad,'Alta');
+  assert.equal(copia.version,2);
+  const exportada=copia.fichas[0];
+  assert.equal(exportada.material,ficha.material);
+  assert.equal(exportada.materiales.length,2);
+  assert.deepEqual(exportada.pasos.map(p=>p.hecho),[true,false]);
+  assert.equal(exportada.historial[0].fecha,'2026-07-02');
+  assert.equal(exportada.historial[0].aprendido,'Ajustar la humedad');
+  assert.equal(exportada.dominio,'Aplicar');
   await click(movil,'Desactivar Formación');
   await expect(pc.getByRole('button',{name:'Activar Formación'})).toBeVisible();
   assert.equal((await (await consultar(pc,['leer'])).json()).fichas,undefined);
   await cerrar();cerrar=await start(opciones);await pc.reload();await pc.locator('#training summary').click();
   await click(pc,'Activar Formación');await expect(pc.getByText('Cerámica de muestra')).toBeVisible();
+  assert.deepEqual((await (await consultar(pc,['leer'])).json()).fichas[0],exportada);
   pc.once('dialog',d=>d.accept());await click(pc,'Eliminar ficha');
   await expect(pc.getByText('Cerámica de muestra')).toHaveCount(0);
   await expect(pc.locator('#tasks li')).toHaveCount(1);
