@@ -6,6 +6,8 @@ export async function prepararReunion(db) {
     id uuid PRIMARY KEY, inicio timestamptz NOT NULL, fin timestamptz NOT NULL,
     vence timestamptz NOT NULL, estado text NOT NULL, permisos jsonb NOT NULL,
     votos text[] NOT NULL, creada bigint GENERATED ALWAYS AS IDENTITY UNIQUE);
+    ALTER TABLE propuesta_lab ADD COLUMN IF NOT EXISTS grupo text NOT NULL
+      DEFAULT 'Taller de muestra' REFERENCES grupo_lab(nombre);
     CREATE TABLE IF NOT EXISTS ocupacion_lab (
     persona text NOT NULL, inicio timestamptz NOT NULL, fin timestamptz NOT NULL,
     propuesta uuid REFERENCES propuesta_lab, CHECK (inicio < fin), UNIQUE(persona,propuesta))`);
@@ -35,7 +37,7 @@ async function contexto(c,actor) {
   const permisos=Object.fromEntries(miembros.rows.map(m=>[m.persona,m.invitacion]));
   const completa=Boolean(permisos.Bruno && permisos.Carla);
   const {rows:[p]}=await c.query(`SELECT *, vence<=clock_timestamp() AS caducada,
-    permisos=$1::jsonb AS autorizada FROM propuesta_lab ORDER BY creada DESC LIMIT 1`,[permisos]);
+    permisos=$1::jsonb AS autorizada FROM propuesta_lab WHERE grupo=$2 ORDER BY creada DESC LIMIT 1`,[permisos,grupo.grupo]);
   if(p?.estado==='Pendiente' && (!p.autorizada || p.caducada)) {
     p.estado=p.autorizada?'Caducada':'Revocada';
     await c.query('UPDATE propuesta_lab SET estado=$2 WHERE id=$1',[p.id,p.estado]);

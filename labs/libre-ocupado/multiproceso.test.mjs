@@ -1,3 +1,4 @@
+import {comprobarReunion} from './comprobar-reunion.mjs';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {randomBytes} from 'node:crypto';
@@ -71,6 +72,7 @@ if(process.argv.includes('--http')) {
     assert.deepEqual(await vista(bruno,b),{estado:'cerrado'});
     await expect(bruno.getByText('Sin acceso compartido')).toBeVisible();
     await expect(bruno.getByText(/Ocupado/)).toHaveCount(0);
+    const reunion=await comprobarReunion({db,a,b,perfil});
     const origenes=[a.hijo.pid,b.hijo.pid];
     await detener(a); await detener(b);
     a=await arrancar(); b=await arrancar();
@@ -78,7 +80,13 @@ if(process.argv.includes('--http')) {
       const nueva=await perfil(proceso,'Bruno',390);
       await expect(nueva.getByText('Sin acceso compartido')).toBeVisible();
       assert.deepEqual(await vista(nueva,proceso),{estado:'cerrado'});
+      await nueva.goto(proceso.origen+'/grupo');
+      await expect(nueva.getByText(/UTC · Reservada/)).toBeVisible();
+      assert.equal((await (await nueva.request.get(proceso.origen+'/grupo/vista')).json()).reunion.id,reunion);
     }
+    assert.deepEqual((await db.query('SELECT persona FROM ocupacion_lab WHERE propuesta=$1 ORDER BY persona',[reunion])).rows,
+      [{persona:'Ana'},{persona:'Bruno'},{persona:'Carla'}]);
+    console.log('PASS grupo ajeno aislado, vencimiento, ocupación tardía, doble confirmación y tres reservas tras reinicio');
     console.log('PASS HTTP independientes %s → %s; lectura posterior al acuse cerrada, retirada por SSE sin recarga, contrato mínimo, identidad ajena rechazada y reinicio.',origenes,[a.hijo.pid,b.hijo.pid]);
   } finally {
     await navegador?.close();
