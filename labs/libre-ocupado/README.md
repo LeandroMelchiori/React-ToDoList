@@ -59,3 +59,21 @@ Este recorrido admite un grupo ficticio, una propuesta activa y una franja
 diaria. Los bloqueos de tabla serializan también los cambios de membresía.
 Quedan pendientes la integración con agendas reales, la prueba de carga con
 varios grupos y la aceptación desde dispositivos físicos.
+
+### Dos servidores y dos grupos de prueba
+
+En una base de ensayo vacía, ejecutar `node labs/libre-ocupado/multiproceso.test.mjs`
+con las variables de PostgreSQL y Chromium indicadas arriba. El mismo ensayo
+comprueba la retirada de disponibilidad por SSE y la confirmación de reuniones
+en dos procesos HTTP con sesiones independientes. El panel abre el Taller de
+muestra. En la misma base, Bruno es propietario de otro grupo y Carla es miembro.
+Esas membresías no conceden permisos en el taller. Una propuesta más reciente
+del segundo grupo conserva sus votos y estado mientras se opera en el primero.
+
+El ensayo hace vencer una propuesta antes del último voto y añade ocupación
+privada después del penúltimo. Ambas situaciones dejan cero reservas.
+Dos sesiones de Carla envían la confirmación final a procesos distintos:
+se comprueba una reserva por participante y su persistencia al reiniciar ambos
+servidores. El panel sigue limitado al grupo ficticio del taller. La prueba
+del segundo grupo usa filas de control en PostgreSQL; no hay selector de grupos,
+prueba de carga, réplicas ni aceptación en dispositivos físicos.
