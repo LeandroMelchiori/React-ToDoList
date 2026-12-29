@@ -126,7 +126,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
           week.unplaced.push(task.id);
       }
       return {week,today:today.toString(),lastDay:lastDay.toString(),timeZone,
-        localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:eventos.map(e=>({title:e.title,...project({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)},timeZone)})),
+        localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:eventos.map(e=>({title:e.title,...(e.diaInicio?{diaInicio:e.diaInicio,diaFin:e.diaFin}:{}),...project({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)},timeZone)})),
         tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
     suggest(id,request) {
@@ -280,9 +280,9 @@ export async function operate(pool,owner,method,args,options) {
         return {uid:'bloque-'+digest([owner,t.id,b.id??b])+'@taskflow',title:t.text,start:start.toString(),end:end.toString()};
       }));
       const existentes=[...eventos,...bloques];
-      if(method==='exportICS') result={contenido:escribirICS(existentes),eventos:existentes.map(({title,start,end})=>({title,start,end}))};
+      if(method==='exportICS') result={contenido:escribirICS(existentes),eventos:existentes.map(({title,start,end,diaInicio,diaFin})=>({title,start,end,diaInicio,diaFin}))};
       else {
-        const plan=planICS(args[0],existentes,options?.timeZone??process.env.TASKFLOW_TIME_ZONE??defaultZone);
+        const plan=planICS(args[0],existentes,options?.timeZone??process.env.TASKFLOW_TIME_ZONE??defaultZone,args[method==='previewICS'?1:2]);
         if(method==='previewICS') result=plan;
         else {
           if(args[1]!==plan.token) throw Object.assign(Error('Revisar archivo'),{code:'IMPORT_CONFLICT'});

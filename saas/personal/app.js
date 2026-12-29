@@ -68,7 +68,7 @@ async function render() {
   const commitments = [...view.events,...view.tasks.filter(t=>!t.archivedAt && !(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
     .filter(b=>b.date<=view.today && (b.endDate>view.today || (b.endDate===view.today && b.endTime>view.localTime))).sort((a,b)=>a.startTime.localeCompare(b.startTime));
   const next = commitments[0];
-  $('event').replaceChildren(...(next ? [node('strong',next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
+  $('event').replaceChildren(...(next ? [node('strong',next.diaInicio?'Día completo · '+next.diaInicio:next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
   $('tasks').replaceChildren();
   $('waiting').replaceChildren();
   for (const t of view.tasks) {
