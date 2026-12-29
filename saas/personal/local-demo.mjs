@@ -14,7 +14,8 @@ const waitingCheck=process.argv.includes('--check-wait');
 const weekCheck=process.argv.includes('--check-week');
 const conflictCheck=process.argv.includes('--check-conflict');
 const retryCheck=process.argv.includes('--check-create-retry');
-const check=retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
+const icsCheck=process.argv.includes('--check-ics');
+const check=icsCheck || retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
 let instant='2026-07-02T01:35:00Z';
 const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
@@ -41,6 +42,14 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(icsCheck) {
+    const {comprobarICS}=await import('./ics-check.mjs');
+    await comprobarICS({mobile,desktop,denegado:await open(other,{width:390,height:844}),origin});
+    await stop();stop=undefined;
+    stop=await start({verifySession,allowed,calendarOptions});
+    const persistida=await (await desktop.request.get(origin+'/api/read')).json();
+    assert.equal(persistida.events.length,1);assert.equal(persistida.tasks[0].timeBlocks.length,1);
+    console.log('PASS compromiso y reserva persisten tras reinicio');
   } else if(retryCheck) {
     const nombre='Mismo título ficticio';
     const tareas=p=>p.locator('#tasks li').filter({hasText:nombre});
