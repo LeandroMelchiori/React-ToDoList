@@ -80,3 +80,17 @@ Antes de empezar, verificar ramas y PR abiertos. Al entregar, separar «implemen
 6. La siguiente puerta es la aceptación privada del titular en sus dos dispositivos, siguiendo saas/personal/aceptacion.md. Integrar, desplegar o eliminar ramas son decisiones separadas.
 
 Tras aprobación y una revisión de referencias y dependientes, podrían archivarse las ramas históricas prototype/saas-01-hoy, review/saas-08-personal y las etapas feature/personal-* ya consolidadas hasta #26. Conservar la evidencia de los PR y revisar los cambios exclusivos (incluidos los ensayos de despliegue) antes de cualquier limpieza. Las ramas activas de #27–#31 y el roadmap siguen como referencias de revisión.
+
+### Repetición integral sobre el árbol final
+
+El ancestro común de Formación y Calendario fue #28 en `4b20b054a5bfc7f31e2492574b29d95959a884b9`; los extremos comprobados fueron #30 en `8f7e74e7360a9b438c91b7b0d42bd754f0bbacfa` y #31 en `2a2f8d6d3b9691366a3f77030df62fdb77908d38`. Para reproducir el ensamblado en un clon descartable con el parche de integración guardado localmente:
+
+```sh
+git fetch origin refs/pull/30/head
+git checkout --detach 8f7e74e7360a9b438c91b7b0d42bd754f0bbacfa
+echo "bab90e4f2a9324ab8c085aefe4c73bf9907c27f9333847087f04a69dd3b4baa7  $PARCHE" | sha256sum -c -
+git apply --index "$PARCHE"
+test "$(git write-tree)" = 1228b0ef90da7e455e5ca41c610b84ef6775a1af
+```
+
+Sobre ese árbol se instalaron ambos lockfiles con `npm ci`. Las dos auditorías devolvieron cero vulnerabilidades. Pasaron el typecheck raíz, ambos builds, las 204 pruebas raíz, las 33 E2E Chromium y las 17 pruebas de dominio de la beta. En PostgreSQL descartable y Chromium se repitieron Formación y su importador JSON, importación Lite, reimportación ICS, Encontrar tiempo y reserva, conflicto entre clientes, reintento tras respuesta perdida, seguimiento, semana y OIDC de prueba sobre HTTPS local. Para reproducir los recorridos, desde saas/personal usar formacion-check.mjs, import-check.mjs, oidc-check.mjs y local-demo.mjs con --check, --check-ics, --check-conflict, --check-create-retry, --check-wait y --check-week con los entornos de prueba documentados. Queda pendiente la aceptación del titular con sus dispositivos.
