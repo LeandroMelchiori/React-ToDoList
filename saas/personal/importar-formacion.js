@@ -1,4 +1,7 @@
 export function importarFormacion(api,mostrar,origen) {
+  const anterior=document.getElementById('formacion-importacion');
+  if(anterior?.open) return;
+  anterior?.remove();
   const dialog=document.createElement('dialog');
   dialog.id='formacion-importacion';
   dialog.setAttribute('aria-labelledby','titulo-respaldo-formacion');
@@ -9,7 +12,7 @@ export function importarFormacion(api,mostrar,origen) {
   let datos,revision,turno=0;
   dialog.oncancel=evento=>{if(cancelar.disabled) evento.preventDefault();};
   cancelar.onclick=()=>dialog.close();
-  dialog.onclose=()=>{turno++;dialog.remove();(origen.isConnected?origen:document.querySelector('#training summary')).focus();};
+  dialog.onclose=()=>{turno++;if(!dialog.isConnected) return;dialog.remove();(origen.isConnected?origen:document.querySelector('#training summary')).focus();};
   archivo.onchange=async()=>{
     const actual=++turno;
     confirmar.disabled=true;lista.replaceChildren();estado.textContent='';

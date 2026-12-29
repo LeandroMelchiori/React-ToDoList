@@ -125,7 +125,17 @@ try {
     await pc.keyboard.press('Escape');
     await expect(pc.getByRole('button',{name:'Importar JSON'})).toBeFocused();
   }
-  await click(pc,'Importar JSON');await seleccionar(pc,respaldo);
+  await click(pc,'Importar JSON');
+  // La reapertura puede preceder al evento nativo close del diálogo anterior.
+  const cantidad=await pc.evaluate(()=>{
+    const abrir=[...document.querySelectorAll('#training button')].find(b=>b.textContent==='Importar JSON');
+    document.querySelector('#formacion-importacion footer button').click();
+    abrir.click();
+    return document.querySelectorAll('#formacion-importacion').length;
+  });
+  assert.equal(cantidad,1);
+  await expect(pc.getByLabel(/Respaldo JSON de Formación/)).toBeFocused();
+  await seleccionar(pc,respaldo);
   await expect(pc.getByRole('button',{name:'Confirmar fichas nuevas'})).toBeEnabled();
   const ahora=await (await consultar(movil,['leer'])).json();
   assert.equal((await consultar(movil,['configurarRepaso',ahora.revision,ficha.id,null])).status(),200);
