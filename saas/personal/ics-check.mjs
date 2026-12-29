@@ -11,11 +11,11 @@ export async function comprobarICS({mobile,desktop,denegado,origin}) {
   const click=(p,n)=>p.getByRole('button',{name:n,exact:true}).click();
   const archivo=(p,texto)=>p.getByLabel(/Archivo ICS/).setInputFiles({
     name:'agenda.ics',mimeType:'text/calendar',buffer:Buffer.from(texto)});
-  await mobile.locator('#cal-ics summary').focus();await mobile.keyboard.press('Enter');
+  await mobile.locator('#cal-ics > summary').focus();await mobile.keyboard.press('Enter');
   await archivo(mobile,ejemplo);
   await expect(mobile.getByText(/1 para agregar · 0 omitidos/)).toBeVisible();
   await click(mobile,'Cancelar selección');assert.equal((await vista(desktop)).events.length,0);
-  await desktop.locator('#cal-ics summary').click();await archivo(desktop,ejemplo);
+  await desktop.locator('#cal-ics > summary').click();await archivo(desktop,ejemplo);
   await expect(desktop.getByRole('button',{name:'Confirmar importación ICS'})).toBeEnabled();
   await archivo(mobile,ejemplo);await click(mobile,'Confirmar importación ICS');
   await expect(desktop.locator('#event')).toContainText('Taller ficticio');
@@ -44,6 +44,23 @@ export async function comprobarICS({mobile,desktop,denegado,origin}) {
   await archivo(mobile,texto);await expect(mobile.getByText(/Ya existe/)).toHaveCount(2);
   await expect(mobile.getByRole('button',{name:'Confirmar importación ICS'})).toBeDisabled();
   assert.equal((await denegado.request.post(origin+'/api/exportICS',{headers:{Origin:origin},data:[]})).status(),403);
+  const antes=(await vista(desktop)).tasks;
+  const ampliado=['BEGIN:VCALENDAR','VERSION:2.0','BEGIN:VEVENT','UID:dia@fixture','SUMMARY:Cierre simulado',
+    'DTSTART;VALUE=DATE:20260703','DTEND;VALUE=DATE:20260704','END:VEVENT','BEGIN:VEVENT','UID:serie@fixture',
+    'SUMMARY:Curso simulado','DTSTART:20260702T120000Z','DTEND:20260702T123000Z','RRULE:FREQ=DAILY;COUNT=3',
+    'EXDATE:20260703T120000Z','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  await archivo(mobile,ampliado);
+  await expect(mobile.getByRole('button',{name:'Confirmar importación ICS'})).toBeDisabled();
+  await mobile.getByText('Opciones de importación',{exact:true}).click();
+  await mobile.getByLabel(/Bloquear días completos/).check();
+  await mobile.getByLabel('Series desde').fill('2026-07-02');
+  await mobile.getByLabel(/Series hasta/).fill('2026-07-04');
+  await expect(mobile.getByText(/3 para agregar · 0 omitidos/)).toBeVisible();
+  await expect(mobile.getByText(/2 en ventana, 0 fuera y 1 EXDATE/)).toBeVisible();
+  await click(mobile,'Confirmar importación ICS');
+  await expect(mobile.getByText('Compromisos agregados: 3')).toBeVisible();
+  await archivo(mobile,ampliado);await expect(mobile.getByText(/Ya existe/)).toHaveCount(3);
+  assert.deepEqual((await vista(desktop)).tasks,antes);
   const ambiguo=ejemplo.replaceAll('America/Argentina/Buenos_Aires','America/New_York')
     .replace('20260701T230000','20261101T013000').replace('20260701T233000','20261101T023000');
   assert.equal(planICS(ambiguo,[],'UTC').nuevos.length,0);

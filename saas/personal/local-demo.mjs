@@ -48,7 +48,7 @@ try {
     await stop();stop=undefined;
     stop=await start({verifySession,allowed,calendarOptions});
     const persistida=await (await desktop.request.get(origin+'/api/read')).json();
-    assert.equal(persistida.events.length,1);assert.equal(persistida.tasks[0].timeBlocks.length,1);
+    assert.equal(persistida.events.length,4);assert.equal(persistida.tasks[0].timeBlocks.length,1);
     console.log('PASS compromiso y reserva persisten tras reinicio');
   } else if(retryCheck) {
     const nombre='Mismo título ficticio';
