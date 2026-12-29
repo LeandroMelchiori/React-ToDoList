@@ -1,3 +1,4 @@
+import {calendarioICS} from './ics-ui.js';
 async function api(method, args = []) {
   let response;
   try { response = await fetch('/api/' + method, {
@@ -323,3 +324,5 @@ $('import-confirm').onclick=async()=>{
   }
 };
 importDialog.oncancel=event=>{if($('import-close').disabled) event.preventDefault();};
+
+calendarioICS(api);

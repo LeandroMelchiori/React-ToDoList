@@ -29,12 +29,12 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
+        if(!['previewICS','confirmICS','exportICS','read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
           if(req.headers.origin!==origin || req.headers['content-type']!=='application/json') return fail(403);
-          const limit=['previewLite','confirmLite'].includes(method) ? 1100000 : 4096;
+          const limit=['previewICS','confirmICS'].includes(method) ? 2200000 : ['previewLite','confirmLite'].includes(method) ? 1100000 : 4096;
           const chunks=[];
           let size=0;
           for await(const chunk of req){size+=chunk.length;if(size>limit) return fail(413);chunks.push(chunk);}

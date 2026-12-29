@@ -1,3 +1,4 @@
+import {planICS,escribirICS} from './calendario-ics.mjs';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {createHash} from 'node:crypto';
@@ -14,6 +15,7 @@ export function openPool() {
 }
 export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
+  await pool.query("ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS eventos jsonb NOT NULL DEFAULT '[]'");
   await pool.query(`CREATE TABLE IF NOT EXISTS personal_create_receipt (
     owner text REFERENCES personal_agenda(owner) ON DELETE CASCADE,
     operation_id uuid NOT NULL, request_digest text NOT NULL, task_id text NOT NULL,
@@ -46,7 +48,7 @@ function localInstant(date,time,zone) {
   }
 }
 
-export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.TASKFLOW_TIME_ZONE || defaultZone}={}) {
+export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=process.env.TASKFLOW_TIME_ZONE || defaultZone}={}) {
   const now=Temporal.Instant.from(clock().toISOString());
   const today=now.toZonedDateTimeISO(timeZone).toPlainDate();
   const lastDay=today.add({days:6});
@@ -63,7 +65,7 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
     const limit=Temporal.PlainDate.from(deadline);
     if(limit.toString()!==deadline || Temporal.PlainDate.compare(limit,today)<0 || Temporal.PlainDate.compare(limit,lastDay)>0)
       throw Error('Revisá la fecha límite.');
-    const busy=tasks.filter(t=>t.id!==id).flatMap(t=>t.timeBlocks.map(storedInterval));
+    const busy=tasks.filter(t=>t.id!==id).flatMap(t=>t.timeBlocks.map(storedInterval)).concat(eventos.map(e=>({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)})));
     for(let date=today; Temporal.PlainDate.compare(date,limit)<=0; date=date.add({days:1})) {
       const boundary=date.toPlainDateTime(until);
       for(let local=date.toPlainDateTime(from);;local=local.add({minutes:30})) {
@@ -124,7 +126,7 @@ export function personalAgenda(tasks,{clock=()=>new Date(),timeZone=process.env.
           week.unplaced.push(task.id);
       }
       return {week,today:today.toString(),lastDay:lastDay.toString(),timeZone,
-        localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:[],
+        localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:eventos.map(e=>({title:e.title,...project({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)},timeZone)})),
         tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
     suggest(id,request) {
@@ -265,13 +267,31 @@ export async function operate(pool,owner,method,args,options) {
   const db=await pool.connect();
   try {
     await db.query('BEGIN');
-    await db.query('INSERT INTO personal_agenda VALUES ($1,$2) ON CONFLICT DO NOTHING',[owner,'[]']);
-    const row=await db.query('SELECT tasks FROM personal_agenda WHERE owner=$1 FOR UPDATE',[owner]);
+    await db.query('INSERT INTO personal_agenda(owner,tasks) VALUES ($1,$2) ON CONFLICT DO NOTHING',[owner,'[]']);
+    const row=await db.query('SELECT tasks,eventos FROM personal_agenda WHERE owner=$1 FOR UPDATE',[owner]);
     const tasks=row.rows[0].tasks;
-    const agenda=personalAgenda(tasks,options);
+    const eventos=row.rows[0].eventos;
+    const agenda=personalAgenda(tasks,{...options,eventos});
     const importing=method==='previewLite' || method==='confirmLite';
     let result;
-    if(method==='create' && args.length!==1) result=await createOnce(db,owner,agenda,...args);
+    if(['previewICS','confirmICS','exportICS'].includes(method)) {
+      const bloques=tasks.flatMap(t=>t.timeBlocks.map(b=>{
+        const {start,end}=storedInterval(b);
+        return {uid:'bloque-'+digest([owner,t.id,b.id??b])+'@taskflow',title:t.text,start:start.toString(),end:end.toString()};
+      }));
+      const existentes=[...eventos,...bloques];
+      if(method==='exportICS') result={contenido:escribirICS(existentes),eventos:existentes.map(({title,start,end})=>({title,start,end}))};
+      else {
+        const plan=planICS(args[0],existentes,options?.timeZone??process.env.TASKFLOW_TIME_ZONE??defaultZone);
+        if(method==='previewICS') result=plan;
+        else {
+          if(args[1]!==plan.token) throw Object.assign(Error('Revisar archivo'),{code:'IMPORT_CONFLICT'});
+          if(plan.nuevos.length) await db.query('UPDATE personal_agenda SET eventos=$2 WHERE owner=$1',[owner,JSON.stringify([...eventos,...plan.nuevos])]);
+          result={agregados:plan.nuevos.length};
+        }
+      }
+    }
+    else if(method==='create' && args.length!==1) result=await createOnce(db,owner,agenda,...args);
     else if(importing) result=await importLite(method,args,tasks,owner);
     else result=await agenda[method](...args);
     if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
