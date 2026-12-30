@@ -41,7 +41,7 @@ try {
   await select(mobile,original);
   await expect(dialog(mobile)).toContainText('Para agregar: 2 · Omitidas: 1');
   await expect(dialog(mobile)).toContainText('attachments');
-  await mobile.getByText('Cancelar',{exact:true}).last().click();
+  await mobile.locator('#import-dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
   await expect(tasks(desktop)).toHaveCount(0);
   await select(mobile,original);
   await expect(dialog(mobile)).toContainText('Para agregar: 2');
@@ -71,7 +71,7 @@ try {
   assert.equal((await response.json()).added,0);
   await select(mobile,original);
   await expect(dialog(mobile)).toContainText('Para agregar: 0');
-  await mobile.getByText('Cancelar',{exact:true}).last().click();
+  await mobile.locator('#import-dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
   await mobile.context().setOffline(true);
   await expect(mobile.locator('#connection')).toContainText('Sin conexión');
   await expect(mobile.locator('#import-open')).toBeDisabled();
