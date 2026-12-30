@@ -92,3 +92,21 @@ test('archivar desde Tareas o revisión libera el hueco y conserva el historial'
     assert.deepEqual(agenda.read().week.planned,[]);
   }
 });
+
+test('subtareas de una tarea antigua: validación atómica, revisión y padre independiente',()=>{
+  const tasks=seed(), agenda=personalAgenda(tasks,opts);
+  const prior=agenda.read().tasks[0].revision;
+  const fields={text:'A',dueDate:null,priority:'medium',state:'pending'};
+  const step={id:crypto.randomUUID(),text:'Practicar',completed:true};
+  for(const subtasks of [[step,step],Array(13).fill(step),[{...step,text:'x'.repeat(81)}],
+    [{...step,completed:1}],[{...step,id:'otro'}],[{...step,text:'  '}]]) {
+    assert.throws(()=>agenda.editTask('a',prior,{...fields,subtasks}));
+    assert.equal(agenda.read().tasks[0].revision,prior);
+  }
+  agenda.editTask('a',prior,{...fields,subtasks:[step]});
+  assert.equal(tasks[0].completed,false);
+  assert.deepEqual(tasks[0].subtasks,[step]);
+  assert.throws(()=>agenda.editTask('a',prior,{...fields,subtasks:[]}),{code:'TASK_CHANGED'});
+  agenda.editTask('a',agenda.read().tasks[0].revision,{...fields,text:'Otro nombre'});
+  assert.deepEqual(tasks[0].subtasks,[step]);
+});

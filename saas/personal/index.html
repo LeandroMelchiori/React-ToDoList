@@ -25,7 +25,7 @@
 <dialog id="import-dialog" aria-labelledby="import-title">
 <h2 id="import-title">Importar desde Lite</h2>
 <label>Respaldo JSON de Lite <input type="file" id="import-file" accept=".json,application/json"></label>
-<p>Hasta 1 MiB. Las tareas con adjuntos, recurrencias o bloques locales se omiten completas. Conservá el archivo original.</p>
+<p>Hasta 1 MiB. Las tareas con adjuntos, subtareas, recurrencias o bloques locales se omiten completas. Conservá el archivo original.</p>
 <div id="import-summary" aria-live="polite"></div>
 <footer><button id="import-close">Cancelar</button><button id="import-refresh" hidden>Actualizar vista previa</button><button id="import-confirm" class="primary" disabled>Confirmar importación</button></footer>
 </dialog>
@@ -35,6 +35,7 @@
 <label>Vencimiento<input name="dueDate" type="date"></label>
 <label>Prioridad<select name="priority"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
 <label>Estado<select name="state"><option value="pending">Pendiente</option><option value="done">Realizada</option><option value="archived">Archivar</option></select></label>
-<p role="status"></p><footer><button type="button">Cancelar</button><button type="submit">Guardar</button></footer>
+<details id="subtareas"><summary>Subtareas</summary><ul></ul><button type="button">Agregar subtarea</button></details>
+<p role="status"></p><footer><button id="cancelar-edicion" type="button">Cancelar</button><button type="submit">Guardar</button></footer>
 </form></dialog>
 <script type="module" src="./app.js"></script></html>

@@ -93,7 +93,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       const task=tasks.find(item=>item.id===id);
       if(!task || task.archivedAt || digest(task)!==revision)
         throw Object.assign(Error('La tarea cambió'),{code:'TASK_CHANGED'});
-      if(!record(changes) || Object.keys(changes).sort().join(',')!=='dueDate,priority,state,text')
+      if(!record(changes) || !['dueDate,priority,state,text','dueDate,priority,state,subtasks,text'].includes(Object.keys(changes).sort().join(',')))
         throw Error('Campos de tarea inválidos');
       const {text,dueDate,priority,state}=changes;
       if(typeof text!=='string' || !text.trim() || text.trim().length>200 ||
@@ -101,6 +101,20 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
         throw Error('Datos de tarea inválidos');
       if(dueDate!==null && (typeof dueDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
         Temporal.PlainDate.from(dueDate).toString()!==dueDate)) throw Error('Fecha inválida');
+      if(Object.hasOwn(changes,'subtasks')) {
+        const items=changes.subtasks;
+        if(!Array.isArray(items) || items.length>12) throw Error('Máximo de 12 subtareas');
+        const ids=new Set();
+        const validated=items.map(item=>{
+          if(!record(item) || Object.keys(item).sort().join(',')!=='completed,id,text' ||
+            typeof item.id!=='string' || !operationPattern.test(item.id) || ids.has(item.id) ||
+            typeof item.text!=='string' || !item.text.trim() || item.text.trim().length>80 ||
+            typeof item.completed!=='boolean') throw Error('Subtarea inválida');
+          ids.add(item.id);
+          return {id:item.id,text:item.text.trim(),completed:item.completed};
+        });
+        task.subtasks=validated;
+      }
       Object.assign(task,{text:text.trim(),priority,dueDate});
       if(state==='archived') archive(task);
       else if(task.completed!==(state==='done')) {

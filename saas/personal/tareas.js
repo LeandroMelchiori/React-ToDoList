@@ -1,3 +1,4 @@
+import {checklist} from './subtareas.js';
 export function vistaTareas(api, refresh) {
   const byId=id=>document.getElementById(id);
   const list=byId('lista-tareas'), archive=byId('ver-archivo');
@@ -6,6 +7,7 @@ export function vistaTareas(api, refresh) {
   const editor=byId('editar-tarea'), form=editor.querySelector('form');
   const save=form.querySelector('[type=submit]'), message=editor.querySelector('[role=status]');
   const status=byId('estado-tareas');
+  const subtareas=checklist(byId('subtareas'));
   let view, original, saving=false;
   function draw() {
     const focused=document.activeElement?.dataset.edit;
@@ -31,6 +33,7 @@ export function vistaTareas(api, refresh) {
         edit.setAttribute('aria-label','Editar '+task.text);
         edit.onclick=()=>{
           original=task;
+          subtareas.open(task.subtasks ?? []);
           for(const key of ['text','dueDate','priority']) form.elements[key].value=task[key] ?? (key==='priority'?'medium':'');
           form.elements.state.value=task.completed?'done':'pending';
           message.textContent=''; save.disabled=false;
@@ -49,7 +52,7 @@ export function vistaTareas(api, refresh) {
   };
   buscar.oninput=draw;
   for(const filtro of [archive,estado,prioridad,vence]) filtro.onchange=draw;
-  form.querySelector('[type=button]').onclick=()=>{if(!saving) editor.close();};
+  byId('cancelar-edicion').onclick=()=>{if(!saving) editor.close();};
   editor.oncancel=e=>{if(saving) e.preventDefault();};
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -58,6 +61,7 @@ export function vistaTareas(api, refresh) {
     saving=true; save.disabled=true;
     const changes=Object.fromEntries(new FormData(form));
     changes.dueDate ||= null;
+    if(subtareas.changed()) changes.subtasks=subtareas.values();
     try {
       await api('editTask',[task.id,task.revision,changes]);
       if(scope!==view?.recoveryScope) return;
