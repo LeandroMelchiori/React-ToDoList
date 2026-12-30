@@ -73,7 +73,7 @@ try {
   const desfasado=await consultar(movil,['dominio',2,ficha.id,{nivel:'Conocer'}]);
   assert.equal(desfasado.status(),409);
   await click(movil,'Editar ficha');
-  await movil.getByLabel('Prioridad').selectOption('Alta');await click(movil,'Guardar ficha');
+  await movil.locator('#training').getByLabel('Prioridad').selectOption('Alta');await click(movil,'Guardar ficha');
   await pc.locator('#training summary').click();
   await expect(pc.getByText('Prácticas realizadas: 1')).toBeVisible();
   assert.equal(await movil.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
