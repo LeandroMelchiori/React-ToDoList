@@ -113,4 +113,8 @@ La regresión falló primero en el código anterior por ausencia del control de 
 
 Sobre #28 pasaron 204 unitarias y 33 E2E raíz, tipos, ambos builds, 6 pruebas personales y dos auditorías sin hallazgos. Sobre la combinación local con #30 `8f7e74e` y #31 `5868291` pasaron el build personal, 17 pruebas de dominio y los recorridos de recuperación, OIDC, Formación, JSON Lite e ICS. Se conservaron ambas extensiones al resolver local-demo.mjs, server.mjs y store.mjs. El parche beta-personal-recuperacion.patch aplicado con git apply --index sobre #30 reconstruye el árbol `7e2c957d9d8e3e1ef5a2ee5b92ba77af6b90223d`; SHA-256 del parche `e9ce598e46349c51a80cec82c4175fb812628f25c662ed8a4662ee782f7a21aa`.
 
-La propuesta de CI SaaS queda en un commit local independiente con disparo exclusivamente manual. La ejecución en un runner alojado y la aceptación privada del titular con sus dos dispositivos continúan pendientes.
+### CI alojada de la beta personal
+
+El único cambio de [`02876ca`](https://github.com/LeandroMelchiori/React-ToDoList/commit/02876caa359f6e80ee44616ae13fe5471366b50f) en #28 es el workflow de la beta. Se ejecuta para pull requests hacia main con cambios en saas/ o en su propio archivo, con un trabajo por PR, Ubuntu 24.04 estándar, permiso de lectura y límite de 15 minutos.
+
+La [corrida 52669248413, trabajo 162996225153](https://github.com/LeandroMelchiori/React-ToDoList/actions/runs/52669248413/job/162996225153) finalizó correctamente. Pasaron las instalaciones y auditorías de ambos lockfiles, el build y dominio personal, la recuperación y el reintento en Chromium con PostgreSQL efímero y el ingreso y cierre de sesión con OIDC ficticio. La corrida corresponde a #28. La prueba conjunta de Formación y Calendario sigue identificada por el árbol local `7e2c957d9d8e3e1ef5a2ee5b92ba77af6b90223d` y su parche indicados arriba. Sigue pendiente la aceptación privada del titular en dos dispositivos.
