@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hoy · TaskFlow</title><link rel="stylesheet" href="../review/style.css">
 <header><div class="brand"><b aria-hidden="true">✓</b> TaskFlow</div><small>Agenda personal · <span id="connection" role="status">Conectando…</span></small></header>
-<main><div class="lead"><div><p class="date" id="date"></p><h1>Hoy</h1></div><button class="primary" id="create">＋ Crear</button></div>
+<main><nav aria-label="Vistas personales"><a href="#hoy">Hoy</a> · <a href="#tareas">Tareas</a></nav><section id="hoy"><div class="lead"><div><p class="date" id="date"></p><h1>Hoy</h1></div><button class="primary" id="create">＋ Crear</button></div>
 <button type="button" id="recover" hidden>Consultar creación pendiente</button>
 <div class="layout"><section><h2>Próximo compromiso</h2><div id="event" class="event"></div></section>
 <section><h2>Mis tareas</h2><ul id="tasks"></ul></section></div><details id="waiting-section" hidden><summary id="waiting-count">En espera</summary><ul id="waiting"></ul></details><details id="weekly"><summary>Revisión semanal</summary><div id="week"></div></details><details id="training"><summary>Formación</summary><div id="training-view"></div><p id="training-status" role="status"></p></details>
@@ -12,7 +12,7 @@
 <label>Series desde <input type="date" id="ics-desde"></label><label>Series hasta (inclusive) <input type="date" id="ics-hasta"></label>
 <p>Máximo: 90 días y 100 ocurrencias. Los eventos transparentes se omiten.</p></details>
 <p role="status"></p><ul></ul><button disabled>Confirmar importación ICS</button><button>Cancelar selección</button>
-<button>Exportar compromisos y reservas</button></details><button type="button" id="import-open" disabled>Importar desde Lite</button><p id="notice" role="status"></p></main>
+<button>Exportar compromisos y reservas</button></details><button type="button" id="import-open" disabled>Importar desde Lite</button><p id="notice" role="status"></p></section><section id="tareas" hidden><h1>Tareas</h1><label><input id="ver-archivo" type="checkbox"> Mostrar archivadas</label><ul id="lista-tareas"></ul><p id="estado-tareas" role="status"></p></section></main>
 <dialog aria-labelledby="title"><form><h2 id="title"></h2><div id="fields"></div><div id="offers"></div><p role="alert"></p><footer><button id="cancel" type="button">Cancelar</button><button id="submit" class="primary"></button></footer></form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
 <h2 id="import-title">Importar desde Lite</h2>
@@ -21,4 +21,12 @@
 <div id="import-summary" aria-live="polite"></div>
 <footer><button id="import-close">Cancelar</button><button id="import-refresh" hidden>Actualizar vista previa</button><button id="import-confirm" class="primary" disabled>Confirmar importación</button></footer>
 </dialog>
+<dialog id="editar-tarea" aria-labelledby="edicion-titulo"><form>
+<h2 id="edicion-titulo">Editar tarea</h2>
+<label>Título<input name="text" required maxlength="200"></label>
+<label>Vencimiento<input name="dueDate" type="date"></label>
+<label>Prioridad<select name="priority"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
+<label>Estado<select name="state"><option value="pending">Pendiente</option><option value="done">Realizada</option><option value="archived">Archivar</option></select></label>
+<p role="status"></p><footer><button type="button">Cancelar</button><button type="submit">Guardar</button></footer>
+</form></dialog>
 <script type="module" src="./app.js"></script></html>

@@ -31,7 +31,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['formacion','previewICS','confirmICS','exportICS','read','receipt','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
+        if(!['formacion','previewICS','confirmICS','exportICS','editTask','read','receipt','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
@@ -60,6 +60,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
       res.end(content);
     } catch (error) {
       if(error.code==='STALE_SESSION') return fail(403);
+      if(error.code==='TASK_CHANGED') return fail(409);
       if(error.code==='RESERVATION_CHANGED') return fail(412);
       fail(['FORMACION_CONFLICT','SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
     }

@@ -85,6 +85,25 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
   }
   return {
     create:title=>memoryAgenda(tasks).create(title),
+    editTask(id,revision,changes) {
+      const task=tasks.find(item=>item.id===id);
+      if(!task || task.archivedAt || digest(task)!==revision)
+        throw Object.assign(Error('La tarea cambió'),{code:'TASK_CHANGED'});
+      if(!record(changes) || Object.keys(changes).sort().join(',')!=='dueDate,priority,state,text')
+        throw Error('Campos de tarea inválidos');
+      const {text,dueDate,priority,state}=changes;
+      if(typeof text!=='string' || !text.trim() || text.trim().length>200 ||
+        !['low','medium','high'].includes(priority) || !['pending','done','archived'].includes(state))
+        throw Error('Datos de tarea inválidos');
+      if(dueDate!==null && (typeof dueDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
+        Temporal.PlainDate.from(dueDate).toString()!==dueDate)) throw Error('Fecha inválida');
+      Object.assign(task,{text:text.trim(),priority,dueDate});
+      if(state==='archived') task.archivedAt=now.toString();
+      else if(task.completed!==(state==='done')) {
+        task.completed=state==='done';
+        task.completedAt=task.completed ? now.toString() : null;
+      }
+    },
     followUp(id,date) {
       const task=pending(id);
       if(date!==null) {
@@ -129,7 +148,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       }
       return {week,today:today.toString(),lastDay:lastDay.toString(),timeZone,
         localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:eventos.map(e=>({title:e.title,...(e.diaInicio?{diaInicio:e.diaInicio,diaFin:e.diaFin}:{}),...project({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)},timeZone)})),
-        tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
+        tasks:tasks.map(task=>({...task,revision:digest(task),timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
     suggest(id,request) {
       const reservationVersion=pending(id).reservationVersion ?? 0;
@@ -305,7 +324,7 @@ export async function operate(pool,owner,method,args,options,sessionScope,expect
     } else if(method==='read') result={...await agenda.read(),recoveryScope:scope};
     else if(importing) result=await importLite(method,args,tasks,owner);
     else result=await agenda[method](...args);
-    if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
+    if (method==='editTask' || method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
     return result ?? null;

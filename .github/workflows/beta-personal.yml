@@ -38,6 +38,7 @@ jobs:
           trap '"$bin/pg_ctl" -D "$dir/db" -m fast -w stop' EXIT
           export PGHOST=127.0.0.1 PGPORT=15439 PGUSER=fixture PGDATABASE=postgres
           NODE_ENV=development node local-demo.mjs --check-recovery
+          NODE_ENV=development node local-demo.mjs --check-tasks
           NODE_ENV=development node local-demo.mjs --check-create-retry
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$dir/key" -out "$dir/cert"
           NODE_ENV=test TLS_CERT_FILE="$dir/cert" TLS_KEY_FILE="$dir/key" NODE_EXTRA_CA_CERTS="$dir/cert" node oidc-check.mjs
