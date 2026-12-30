@@ -1,26 +1,22 @@
 export function vistaTareas(api, refresh) {
   const byId=id=>document.getElementById(id);
   const list=byId('lista-tareas'), archive=byId('ver-archivo');
+  const buscar=byId('buscar-tarea'), estado=byId('f-estado'), prioridad=byId('f-prioridad'), vence=byId('f-vence');
+  const searchable=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es');
   const editor=byId('editar-tarea'), form=editor.querySelector('form');
   const save=form.querySelector('[type=submit]'), message=editor.querySelector('[role=status]');
   const status=byId('estado-tareas');
   let view, original, saving=false;
-  function route() {
-    const active=location.hash==='#tareas' ? 'tareas' : 'hoy';
-    for(const id of ['hoy','tareas']) {
-      byId(id).hidden=id!==active;
-      const link=document.querySelector('nav a[href="#'+id+'"]');
-      if(id===active) link.setAttribute('aria-current','page');
-      else link.removeAttribute('aria-current');
-    }
-    document.title=(active==='hoy'?'Hoy':'Tareas')+' · TaskFlow';
-    if(editor.open) editor.close();
-  }
   function draw() {
     const focused=document.activeElement?.dataset.edit;
     list.replaceChildren();
     for(const task of view?.tasks ?? []) {
       if(task.archivedAt && !archive.checked) continue;
+      if(!searchable(task.text).includes(searchable(buscar.value.trim()))) continue;
+      if(estado.value && estado.value!==(task.completed?'done':'pending')) continue;
+      if(prioridad.value && prioridad.value!==(task.priority ?? 'medium')) continue;
+      if(vence.value==='none' && task.dueDate || vence.value==='today' && task.dueDate!==view.today ||
+        vence.value==='late' && (task.completed || !task.dueDate || task.dueDate>=view.today)) continue;
       const item=document.createElement('li');
       const title=document.createElement('strong');
       title.textContent=task.text;
@@ -51,7 +47,8 @@ export function vistaTareas(api, refresh) {
     message.textContent=form.elements.state.value==='archived'
       ? 'Al guardar, se liberarán las reservas que aún no hayan terminado. Se conserva el historial anterior.' : '';
   };
-  archive.onchange=draw;
+  buscar.oninput=draw;
+  for(const filtro of [archive,estado,prioridad,vence]) filtro.onchange=draw;
   form.querySelector('[type=button]').onclick=()=>{if(!saving) editor.close();};
   editor.oncancel=e=>{if(saving) e.preventDefault();};
   form.onsubmit=async e=>{
@@ -72,7 +69,7 @@ export function vistaTareas(api, refresh) {
     } catch(problem) {message.textContent=problem.message;}
     finally {saving=false;save.disabled=!view;}
   };
-  window.addEventListener('hashchange',route); route();
+  window.addEventListener('hashchange',()=>editor.close());
   return next=>{
     if(view?.recoveryScope!==next?.recoveryScope) {
       editor.close(); original=null; status.textContent='';

@@ -1,3 +1,4 @@
+import {vistaAgenda} from './agenda-personal.js';
 import {vistaTareas} from './tareas.js';
 import {iniciarFormacion} from './formacion.js';
 import {calendarioICS} from './ics-ui.js';
@@ -63,6 +64,7 @@ function node(tag,content) {
   el.textContent = content;
   return el;
 }
+const panelAgenda=vistaAgenda();
 const panelTareas=vistaTareas(api,render);
 async function render() {
   const token=++generation;
@@ -71,6 +73,7 @@ async function render() {
   catch (problem) {
     if (token!==generation) return;
     $('recover').disabled=true;
+    panelAgenda(null);
     panelTareas(null);
     view=undefined; $('week').replaceChildren();
     $('connection').textContent=problem.message;
@@ -95,6 +98,7 @@ async function render() {
   $('import-open').disabled=false;
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
   view=nextView;
+  panelAgenda(view);
   panelTareas(view);
   $('date').textContent = view.today + ' · ' + view.timeZone;
   const commitments = [...view.events,...view.tasks.filter(t=>!t.archivedAt && !(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
