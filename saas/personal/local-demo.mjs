@@ -14,7 +14,8 @@ const waitingCheck=process.argv.includes('--check-wait');
 const weekCheck=process.argv.includes('--check-week');
 const conflictCheck=process.argv.includes('--check-conflict');
 const retryCheck=process.argv.includes('--check-create-retry');
-const check=retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
+const recoveryCheck=process.argv.includes('--check-recovery');
+const check=recoveryCheck || retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
 let instant='2026-07-02T01:35:00Z';
 const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
@@ -41,6 +42,75 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(recoveryCheck) {
+    for(const committed of [true,false]) {
+      const title='Curso ficticio '+committed;
+      const requests=[];
+      const track=req=>{if(req.url()===origin+'/api/create') requests.push(req.postDataJSON());};
+      mobile.on('request',track);
+      await mobile.route('**/api/create',async route=>{
+        if(committed) assert.equal((await route.fetch()).status(),200);
+        await route.abort('connectionreset');
+      },{times:1});
+      await mobile.locator('#create').click();
+      await mobile.getByLabel('Nombre').fill(title);
+      await mobile.locator('#submit').click();
+      await expect(mobile.getByRole('alert')).toBeVisible();
+      if(committed) await mobile.reload(); else await mobile.locator('#cancel').click();
+      const recover=mobile.getByRole('button',{name:'Consultar creación pendiente'});
+      await expect(recover).toBeVisible();
+      const markers=await mobile.evaluate(()=>Object.entries(sessionStorage));
+      assert.equal(markers.length,1);
+      assert.equal(markers[0][1],requests[0][1]);
+      await stop(); stop=await start({verifySession,allowed,calendarOptions});
+      await recover.focus(); await recover.press('Enter');
+      if(!committed) {
+        await expect(mobile.getByLabel('Nombre')).toHaveValue('');
+        await mobile.getByLabel('Nombre').fill(title);
+        await mobile.locator('#submit').press('Enter');
+        assert.equal(requests[1][1],requests[0][1]);
+      }
+      await expect(recover).toBeHidden();
+      await expect(desktop.locator('#tasks li').filter({hasText:title})).toHaveCount(1);
+      assert.equal(requests.length,committed?1:2);
+      mobile.off('request',track);
+    }
+    const tabPromise=mobile.context().waitForEvent('page');
+    let entered,release;
+    const received=new Promise(resolve=>{entered=resolve;});
+    const resume=new Promise(resolve=>{release=resolve;});
+    await mobile.route('**/api/create',async route=>{
+      entered(route.request().postDataJSON());
+      await resume;
+      const response=await route.fetch();
+      await route.fulfill({response});
+    },{times:1});
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill('Intento compartido');
+    await mobile.locator('#submit').click();
+    const data=await received;
+    await mobile.evaluate(()=>window.open('/','_blank'));
+    const twin=await tabPromise;
+    await twin.getByRole('button',{name:'Consultar creación pendiente'}).click();
+    await twin.getByLabel('Nombre').fill(data[0]);
+    await twin.locator('#submit').click();
+    await expect(twin.locator('dialog[open]')).toHaveCount(0);
+    release();
+    await expect(mobile.locator('dialog[open]')).toHaveCount(0);
+    await expect(desktop.locator('#tasks li').filter({hasText:data[0]})).toHaveCount(1);
+    const call=(p,method,payload)=>p.request.post(origin+'/api/'+method,{headers:{Origin:origin},data:payload});
+    assert.equal((await call(mobile,'create',[data[0]])).status(),400);
+    assert.equal((await call(mobile,'create',['Distinto',data[1]])).status(),409);
+    const outsider=await open(other,{width:390,height:844});
+    assert.equal((await call(outsider,'receipt',[data[1]])).status(),403);
+    await mobile.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('bloqueado');};});
+    await mobile.locator('#create').click();
+    await mobile.getByLabel('Nombre').fill('No enviada');
+    await mobile.locator('#submit').click();
+    await expect(mobile.getByRole('alert')).toContainText('La creación no se envió');
+    assert.equal((await (await desktop.request.get(origin+'/api/read')).json()).tasks.length,3);
+    console.log('PASS pestaña copiada, solicitud tardía, recibo privado, payload distinto, almacenamiento bloqueado');
+    console.log('PASS consulta explícita tras recarga/cierre y reinicio, ambos cortes, almacenamiento mínimo');
   } else if(retryCheck) {
     const nombre='Mismo título ficticio';
     const tareas=p=>p.locator('#tasks li').filter({hasText:nombre});

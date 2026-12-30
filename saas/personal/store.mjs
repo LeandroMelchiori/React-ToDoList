@@ -14,11 +14,13 @@ export function openPool() {
 }
 export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
+  await pool.query('ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS recovery_scope uuid NOT NULL DEFAULT gen_random_uuid()');
   await pool.query(`CREATE TABLE IF NOT EXISTS personal_create_receipt (
     owner text REFERENCES personal_agenda(owner) ON DELETE CASCADE,
     operation_id uuid NOT NULL, request_digest text NOT NULL, task_id text NOT NULL,
     PRIMARY KEY(owner,operation_id))`);
 }
+const operationPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const defaultZone = 'America/Argentina/Buenos_Aires';
 const hhmm = time => time.toPlainTime().toString({smallestUnit:'minute'});
 
@@ -244,7 +246,7 @@ async function importLite(method,args,tasks,owner) {
 // Called inside the transaction after locking this owner's agenda.
 async function createOnce(db,owner,agenda,title,operationId) {
   if(typeof title!=='string' || typeof operationId!=='string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId))
+      !operationPattern.test(operationId))
     throw Error('Solicitud de creación inválida');
   const fingerprint=digest(title.trim());
   const {rows}=await db.query(
@@ -261,17 +263,26 @@ async function createOnce(db,owner,agenda,title,operationId) {
   return id;
 }
 
-export async function operate(pool,owner,method,args,options) {
+export async function operate(pool,owner,method,args,options,sessionScope,expectedScope) {
   const db=await pool.connect();
   try {
     await db.query('BEGIN');
     await db.query('INSERT INTO personal_agenda VALUES ($1,$2) ON CONFLICT DO NOTHING',[owner,'[]']);
-    const row=await db.query('SELECT tasks FROM personal_agenda WHERE owner=$1 FOR UPDATE',[owner]);
+    const row=await db.query('SELECT tasks,recovery_scope FROM personal_agenda WHERE owner=$1 FOR UPDATE',[owner]);
     const tasks=row.rows[0].tasks;
     const agenda=personalAgenda(tasks,options);
     const importing=method==='previewLite' || method==='confirmLite';
     let result;
-    if(method==='create' && args.length!==1) result=await createOnce(db,owner,agenda,...args);
+    const scope=sessionScope ?? row.rows[0].recovery_scope;
+    if(expectedScope && expectedScope!==scope) throw Object.assign(Error('Sesión cambiada'),{code:'STALE_SESSION'});
+    if(method==='create') {
+      if(args.length!==2) throw Error('Se requiere una clave de operación');
+      result=await createOnce(db,owner,agenda,...args);
+    } else if(method==='receipt') {
+      if(args.length!==1 || typeof args[0]!=='string' || !operationPattern.test(args[0])) throw Error('Clave inválida');
+      const receipt=await db.query('SELECT task_id FROM personal_create_receipt WHERE owner=$1 AND operation_id=$2',[owner,args[0]]);
+      result={taskId:receipt.rows[0]?.task_id ?? null};
+    } else if(method==='read') result={...await agenda.read(),recoveryScope:scope};
     else if(importing) result=await importLite(method,args,tasks,owner);
     else result=await agenda[method](...args);
     if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))

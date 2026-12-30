@@ -76,7 +76,7 @@ export function authentication({origin,allowed,config}) {
       collect(sessions);
       sessions.delete(getCookie(req,sessionCookie));
       const sid=token(), until=Math.min(claims.exp*1000,Date.now()+3_600_000);
-      sessions.set(sid,{identity:{issuer:claims.iss,subject:claims.sub},until});
+      sessions.set(sid,{recoveryScope:crypto.randomUUID(),identity:{issuer:claims.iss,subject:claims.sub},until});
       return redirect(res,'/',[cookie(flowCookie,'',0),cookie(sessionCookie,sid,Math.max(0,Math.floor((until-Date.now())/1000)))]);
     }
     if(url.pathname==='/auth/logout' && req.method==='POST' && req.headers.origin===origin) {
@@ -86,5 +86,5 @@ export function authentication({origin,allowed,config}) {
     }
     reject(403);
   }
-  return {verifySession,handle};
+  return {verifySession,handle,recoveryScope:req=>current(sessions,getCookie(req,sessionCookie))?.recoveryScope};
 }

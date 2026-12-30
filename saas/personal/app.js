@@ -2,11 +2,12 @@ async function api(method, args = []) {
   let response;
   try { response = await fetch('/api/' + method, {
     method: method === 'read' ? 'GET' : 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json',...(['receipt','create'].includes(method) ? {'X-Recovery-Scope':view.recoveryScope} : {})},
     body: method === 'read' ? undefined : JSON.stringify(args),
     cache:'no-store'
   }); } catch { throw Error('Sin conexión con el servidor. Reconectate y revisá la agenda antes de reintentar.'); }
   if (response.status === 403 && document.querySelector('form[action="/auth/logout"]')) {
+    clearMarker();
     location.replace('/');
   }
   if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
@@ -30,6 +31,28 @@ const error = document.querySelector('[role=alert]');
 let view, schedulingFollowUp=false;
 let createOperation, submitting=false;
 let generation=0, selected, options = [];
+// A copied tab can reconcile the same UUID. A fresh tab starts an independent creation.
+const markerPrefix='taskflow.personal.create.';
+let markerKey, consulting=false;
+function clearMarker() {
+  try { if(markerKey) sessionStorage.removeItem(markerKey); } catch {}
+}
+function updateRecovery(scope) {
+  const key=markerPrefix+scope;
+  if(markerKey && markerKey!==key) {
+    clearMarker();
+    dialog.close();
+    createOperation=undefined;
+  }
+  markerKey=key;
+  try {
+    for(const stored of Object.keys(sessionStorage))
+      if(stored.startsWith(markerPrefix) && stored!==key) sessionStorage.removeItem(stored);
+    $('recover').hidden=!sessionStorage.getItem(key);
+  } catch { $('recover').hidden=true; }
+  $('recover').disabled=consulting || submitting;
+}
+document.querySelector('form[action="/auth/logout"]')?.addEventListener('submit',clearMarker);
 function node(tag,content) {
   const el = document.createElement(tag);
   el.textContent = content;
@@ -41,6 +64,7 @@ async function render() {
   try { nextView=await agenda.read(); }
   catch (problem) {
     if (token!==generation) return;
+    $('recover').disabled=true;
     view=undefined; $('week').replaceChildren();
     $('connection').textContent=problem.message;
     $('tasks').replaceChildren(); $('event').replaceChildren(); $('waiting').replaceChildren(); $('waiting-section').hidden=true;
@@ -54,6 +78,7 @@ async function render() {
     return;
   }
   if (token!==generation) return;
+  updateRecovery(nextView.recoveryScope);
   $('connection').textContent='En línea';
   if(dialog.open && createOperation && !submitting) {
     $('submit').disabled=false;
@@ -201,8 +226,37 @@ function open(task) {
   $(task ? 'duration':'name').focus();
 }
 $('fields').oninput=()=>{if(!schedulingFollowUp) reset();};
-$('create').onclick=()=>open(null);
-$('cancel').onclick=()=>dialog.close();
+$('create').onclick=()=>{
+  if(submitting || consulting) return;
+  if(!$('recover').hidden && !window.confirm('Hay una creación pendiente. ¿Iniciar otra tarea independiente y dejar de recuperar la anterior?')) return;
+  open(null);
+};
+$('recover').onclick=async()=>{
+  if(!view || consulting || submitting) return;
+  consulting=true;
+  const key=markerKey;
+  $('recover').disabled=true;
+  try {
+    const id=sessionStorage.getItem(key);
+    if(!id) return;
+    const {taskId}=await api('receipt',[id]);
+    if(markerKey!==key || !view || sessionStorage.getItem(key)!==id) return;
+    if(taskId) {
+      clearMarker();
+      await render();
+      status.textContent='La tarea ya estaba creada.';
+      (document.querySelector('[data-task-id="'+CSS.escape(taskId)+'"] button') ?? $('create')).focus();
+    } else {
+      open(null);
+      createOperation={id};
+      $('title').textContent='Recuperar creación';
+      error.textContent='Todavía no hay recibo. Volvé a ingresar el nombre original para confirmar el mismo intento.';
+    }
+  } catch(problem) {status.textContent=problem.message;}
+  finally {consulting=false;if(view) updateRecovery(view.recoveryScope);}
+};
+$('cancel').onclick=()=>{if(!submitting) dialog.close();};
+dialog.addEventListener('cancel',event=>{if(submitting) event.preventDefault();});
 dialog.addEventListener('close',()=>{createOperation=undefined;});
 dialog.querySelector('form').onsubmit=async event=>{
   event.preventDefault();
@@ -214,10 +268,16 @@ dialog.querySelector('form').onsubmit=async event=>{
     if (schedulingFollowUp) await api('followUp',[selected.id,$('follow-date').value]);
     else if (!selected) {
       const title=$('name').value.trim();
-      if(!createOperation || createOperation.title!==title)
-        createOperation={title,id:crypto.randomUUID()};
+      createOperation ??= {id:crypto.randomUUID()};
+      try {
+        sessionStorage.setItem(markerKey,createOperation.id);
+        if(sessionStorage.getItem(markerKey)!==createOperation.id) throw Error();
+      } catch {throw Error('No se pudo guardar el identificador en esta pestaña. La creación no se envió.');}
+      const pendingKey=markerKey, pendingId=createOperation.id;
       $('name').readOnly=true;
-      focusId=await agenda.create(title,createOperation.id);
+      focusId=await agenda.create(title,pendingId);
+      if(markerKey!==pendingKey || sessionStorage.getItem(pendingKey)!==pendingId) return;
+      clearMarker();
     }
     else {
       const request={duration:Number($('duration').value),deadline:$('deadline').value,from:$('from').value,until:$('until').value};
@@ -248,6 +308,7 @@ dialog.querySelector('form').onsubmit=async event=>{
   } catch (problem) { if(!schedulingFollowUp) reset(); error.textContent=problem.message; }
   finally {
     submitting=false;
+    if(view) updateRecovery(view.recoveryScope);
     if($('name')) $('name').readOnly=false;
     $('submit').disabled=!view;
   }

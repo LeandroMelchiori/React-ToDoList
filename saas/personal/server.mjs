@@ -29,7 +29,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['read','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
+        if(!['read','receipt','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
@@ -41,7 +41,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
           try {args=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return fail(400);}
           if(!Array.isArray(args)) return fail(400);
         }
-        const result=await operate(pool,owner,method,args,calendarOptions);
+        const result=await operate(pool,owner,method,args,calendarOptions,auth?.recoveryScope(req),req.headers['x-recovery-scope']);
         res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify(result));
       }
@@ -57,6 +57,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
       }
       res.end(content);
     } catch (error) {
+      if(error.code==='STALE_SESSION') return fail(403);
       if(error.code==='RESERVATION_CHANGED') return fail(412);
       fail(['SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
     }
