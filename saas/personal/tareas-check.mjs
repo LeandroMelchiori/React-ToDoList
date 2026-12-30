@@ -45,11 +45,15 @@ export async function checkTasks({mobile,desktop,other,origin}) {
   for(const state of ['done','pending','archived']) {
     await mobile.getByRole('button',{name:'Editar Muestra revisada'}).click();
     await dialog.getByLabel('Estado').selectOption(state);
-    await dialog.getByText('Guardar').click();
+    if(state==='archived') await expect(dialog.getByRole('status')).toContainText('liberarán');
+    await dialog.getByRole('button',{name:'Guardar',exact:true}).click();
     await expect(dialog).toBeHidden();
     task=await read();
     assert.equal(task.completed,state==='done');
     assert.equal(Boolean(task.archivedAt),state==='archived');
-    assert.deepEqual(task.timeBlocks,before.timeBlocks);
+    assert.deepEqual(task.timeBlocks,state==='archived'?[]:before.timeBlocks);
   }
+  const exported=await desktop.request.post(origin+'/api/exportICS',{headers:{Origin:origin},data:[]});
+  assert.equal(exported.status(),200);
+  assert.doesNotMatch((await exported.json()).contenido,/Muestra revisada/);
 }

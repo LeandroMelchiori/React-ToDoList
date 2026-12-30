@@ -59,6 +59,10 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
     if(!task) throw Error('La tarea ya no está pendiente.');
     return task;
   }
+  function archive(task) {
+    task.archivedAt=now.toString();
+    task.timeBlocks=task.timeBlocks.filter(block=>storedInterval(block).end.epochMilliseconds<=now.epochMilliseconds);
+  }
   function* available(id,{duration,deadline,from='09:00',until='18:00'}) {
     if(pending(id).followUpDate>today.toString()) throw Object.assign(Error('Tarea en espera'),{code:'SLOT_UNAVAILABLE'});
     const validTime=value=>typeof value==='string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
@@ -98,7 +102,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       if(dueDate!==null && (typeof dueDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
         Temporal.PlainDate.from(dueDate).toString()!==dueDate)) throw Error('Fecha inválida');
       Object.assign(task,{text:text.trim(),priority,dueDate});
-      if(state==='archived') task.archivedAt=now.toString();
+      if(state==='archived') archive(task);
       else if(task.completed!==(state==='done')) {
         task.completed=state==='done';
         task.completedAt=task.completed ? now.toString() : null;
@@ -121,10 +125,8 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
         task.followUpDate=null;
         task.reservationVersion=(task.reservationVersion ?? 0)+1;
       }
-      else if(action==='archive') {
-        task.archivedAt=now.toString();
-        task.timeBlocks=task.timeBlocks.filter(b=>storedInterval(b).end.epochMilliseconds<=now.epochMilliseconds);
-      } else throw Error('Acción desconocida');
+      else if(action==='archive') archive(task);
+      else throw Error('Acción desconocida');
     },
     read() {
       const first=today.subtract({days:today.dayOfWeek-1});

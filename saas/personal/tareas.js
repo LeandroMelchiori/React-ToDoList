@@ -47,6 +47,10 @@ export function vistaTareas(api, refresh) {
     if(!list.children.length) list.textContent=view?'Sin tareas en esta vista.':'Sin conexión.';
     if(focused) list.querySelector('[data-edit="'+CSS.escape(focused)+'"]')?.focus();
   }
+  form.elements.state.onchange=()=>{
+    message.textContent=form.elements.state.value==='archived'
+      ? 'Al guardar, se liberarán las reservas que aún no hayan terminado. Se conserva el historial anterior.' : '';
+  };
   archive.onchange=draw;
   form.querySelector('[type=button]').onclick=()=>{if(!saving) editor.close();};
   editor.oncancel=e=>{if(saving) e.preventDefault();};

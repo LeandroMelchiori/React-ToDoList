@@ -160,6 +160,7 @@ function renderWeek() {
         row.append(book);
         for(const [action,title] of [['complete','Marcar realizada'],['unschedule','Dejar sin fecha'],['archive','Archivar']]) {
           const button=node('button',title);
+          if(action==='archive' && task.timeBlocks.length) row.append(node('p','Archivar libera las reservas que aún no hayan terminado.'));
           button.onclick=async()=>{
             button.disabled=true;
             try {await api('review',[id,action]); await render(); status.textContent='Revisión guardada';}
