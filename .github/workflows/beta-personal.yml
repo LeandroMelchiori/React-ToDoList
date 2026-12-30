@@ -1,0 +1,43 @@
+name: Verificación de la beta personal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'saas/**'
+      - '.github/workflows/beta-personal.yml'
+concurrency:
+  group: beta-personal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  personal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci && npm audit --audit-level=moderate
+      - run: npm ci && npm audit --audit-level=moderate && npm run build && node --test *.test.mjs
+        working-directory: saas/personal
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Probar recuperación y autenticación
+        working-directory: saas/personal
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(pg_config --bindir)
+          dir=$(mktemp -d)
+          "$bin/initdb" -D "$dir/db" -A trust -U fixture
+          "$bin/pg_ctl" -D "$dir/db" -l "$dir/postgres.log" -o "-h 127.0.0.1 -p 15439 -c unix_socket_directories=''" -w start
+          trap '"$bin/pg_ctl" -D "$dir/db" -m fast -w stop' EXIT
+          export PGHOST=127.0.0.1 PGPORT=15439 PGUSER=fixture PGDATABASE=postgres
+          NODE_ENV=development node local-demo.mjs --check-recovery
+          NODE_ENV=development node local-demo.mjs --check-create-retry
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$dir/key" -out "$dir/cert"
+          NODE_ENV=test TLS_CERT_FILE="$dir/cert" TLS_KEY_FILE="$dir/key" NODE_EXTRA_CA_CERTS="$dir/cert" node oidc-check.mjs
