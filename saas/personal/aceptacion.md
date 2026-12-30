@@ -16,6 +16,8 @@ En el host de prueba configurar APP_ORIGIN (origen exacto), APP_PORT, TLS_CERT_F
 4. Desconectar temporalmente el celular. Comprobar el indicador sin conexión y que no permite guardar. Reconectar y verificar que recupera la lectura sin enviar operaciones automáticamente. La pérdida exacta de respuesta después de guardar se controla con el ensayo local indicado abajo.
 5. Cerrar sesión en el celular. Verificar que vuelve a solicitar ingreso y que la computadora conserva su sesión. Reingresar en el celular y comprobar que persisten la tarea y su reserva. Registrar cada resultado como pasa, falla o pendiente.
 
+Para incluir Formación en la misma sesión, activar el módulo con el titular. En el celular crear una ficha ficticia, añadir un material, dos pasos y una práctica con resultado. En la computadora abrir la misma ficha, verificar los datos y elegir un nivel de dominio. Exportar JSON y comprobar el nivel, los pasos y la fecha de práctica. Preparar una tarea de un paso y cancelarla; verificar que Hoy conserva su lista. Desactivar Formación y verificar que el otro dispositivo deja de mostrar las fichas.
+
 ## Ensayo reproducible con datos ficticios
 
 En un PostgreSQL descartable en loopback y con Chromium, instalar las dependencias de ambos paquetes y compilar saas/personal. Desde ese directorio establecer PGHOST=127.0.0.1, PGPORT, PGUSER y PGDATABASE correspondientes a la base temporal y CHROMIUM con la ruta del ejecutable. Ejecutar:

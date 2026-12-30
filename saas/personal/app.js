@@ -1,3 +1,5 @@
+import {iniciarFormacion} from './formacion.js';
+import {calendarioICS} from './ics-ui.js';
 async function api(method, args = []) {
   let response;
   try { response = await fetch('/api/' + method, {
@@ -11,6 +13,7 @@ async function api(method, args = []) {
     location.replace('/');
   }
   if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
+  if (response.status===409 && method==='formacion') throw Error('La ficha cambió en otra sesión. Volvé a abrir Formación para actualizar.');
   if (response.status===409 && method==='create') throw Error('Esta operación ya se usó con otro nombre. Cerrá el formulario y revisá tus tareas.');
   if (response.status===409) throw Error(method==='confirmLite' ? 'Conflicto: cambió la agenda. Actualizá la vista previa antes de confirmar.' : 'Ese hueco ya no está disponible. Volvé a buscar.');
   if (response.status===422) throw Error('El archivo no es un respaldo Lite compatible.');
@@ -92,7 +95,7 @@ async function render() {
   const commitments = [...view.events,...view.tasks.filter(t=>!t.archivedAt && !(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
     .filter(b=>b.date<=view.today && (b.endDate>view.today || (b.endDate===view.today && b.endTime>view.localTime))).sort((a,b)=>a.startTime.localeCompare(b.startTime));
   const next = commitments[0];
-  $('event').replaceChildren(...(next ? [node('strong',next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
+  $('event').replaceChildren(...(next ? [node('strong',next.diaInicio?'Día completo · '+next.diaInicio:next.startTime+'–'+next.endTime),node('p',next.title)] : [node('p','Agenda libre')]));
   $('tasks').replaceChildren();
   $('waiting').replaceChildren();
   for (const t of view.tasks) {
@@ -384,3 +387,6 @@ $('import-confirm').onclick=async()=>{
   }
 };
 importDialog.oncancel=event=>{if($('import-close').disabled) event.preventDefault();};
+
+iniciarFormacion(args=>api('formacion',args),nombre=>{open(null); $('name').value=nombre;});
+calendarioICS(api);
