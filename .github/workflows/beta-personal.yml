@@ -38,6 +38,8 @@ jobs:
           trap '"$bin/pg_ctl" -D "$dir/db" -m fast -w stop' EXIT
           export PGHOST=127.0.0.1 PGPORT=15439 PGUSER=fixture PGDATABASE=postgres
           NODE_ENV=development node local-demo.mjs --check-recovery
+          NODE_ENV=development node local-demo.mjs --check-goals
+          NODE_ENV=development node local-demo.mjs --check-ics
           NODE_ENV=development node local-demo.mjs --check-tasks
           NODE_ENV=development node formacion-check.mjs
           NODE_ENV=development node local-demo.mjs --check-create-retry
