@@ -1,0 +1,6 @@
+#agenda label,#tareas label {display:block;margin-block:.5rem}
+#agenda input,#agenda select,#tareas input,#tareas select {max-width:100%}
+#agenda-lista h2 {margin-top:1.25rem}
+.agenda-pasos {display:flex;flex-wrap:wrap;gap:.4rem;margin-block:1rem}
+nav[aria-label="Vistas personales"] a {display:inline-block;padding:.65rem .35rem;color:var(--accent)}
+nav[aria-label="Vistas personales"] [aria-current="page"] {font-weight:700}

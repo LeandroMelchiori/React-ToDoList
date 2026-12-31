@@ -1,3 +1,4 @@
+import {prepareGoals,goals} from './objetivos.mjs';
 import {planICS,escribirICS} from './calendario-ics.mjs';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
@@ -17,6 +18,7 @@ export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
   await pool.query("ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS eventos jsonb NOT NULL DEFAULT '[]'");
   await pool.query('ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS recovery_scope uuid NOT NULL DEFAULT gen_random_uuid()');
+  await prepareGoals(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS personal_create_receipt (
     owner text REFERENCES personal_agenda(owner) ON DELETE CASCADE,
     operation_id uuid NOT NULL, request_digest text NOT NULL, task_id text NOT NULL,
@@ -59,6 +61,10 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
     if(!task) throw Error('La tarea ya no está pendiente.');
     return task;
   }
+  function archive(task) {
+    task.archivedAt=now.toString();
+    task.timeBlocks=task.timeBlocks.filter(block=>storedInterval(block).end.epochMilliseconds<=now.epochMilliseconds);
+  }
   function* available(id,{duration,deadline,from='09:00',until='18:00'}) {
     if(pending(id).followUpDate>today.toString()) throw Object.assign(Error('Tarea en espera'),{code:'SLOT_UNAVAILABLE'});
     const validTime=value=>typeof value==='string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
@@ -85,6 +91,39 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
   }
   return {
     create:title=>memoryAgenda(tasks).create(title),
+    editTask(id,revision,changes) {
+      const task=tasks.find(item=>item.id===id);
+      if(!task || task.archivedAt || digest(task)!==revision)
+        throw Object.assign(Error('La tarea cambió'),{code:'TASK_CHANGED'});
+      if(!record(changes) || !['dueDate,priority,state,text','dueDate,priority,state,subtasks,text'].includes(Object.keys(changes).sort().join(',')))
+        throw Error('Campos de tarea inválidos');
+      const {text,dueDate,priority,state}=changes;
+      if(typeof text!=='string' || !text.trim() || text.trim().length>200 ||
+        !['low','medium','high'].includes(priority) || !['pending','done','archived'].includes(state))
+        throw Error('Datos de tarea inválidos');
+      if(dueDate!==null && (typeof dueDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
+        Temporal.PlainDate.from(dueDate).toString()!==dueDate)) throw Error('Fecha inválida');
+      if(Object.hasOwn(changes,'subtasks')) {
+        const items=changes.subtasks;
+        if(!Array.isArray(items) || items.length>12) throw Error('Máximo de 12 subtareas');
+        const ids=new Set();
+        const validated=items.map(item=>{
+          if(!record(item) || Object.keys(item).sort().join(',')!=='completed,id,text' ||
+            typeof item.id!=='string' || !operationPattern.test(item.id) || ids.has(item.id) ||
+            typeof item.text!=='string' || !item.text.trim() || item.text.trim().length>80 ||
+            typeof item.completed!=='boolean') throw Error('Subtarea inválida');
+          ids.add(item.id);
+          return {id:item.id,text:item.text.trim(),completed:item.completed};
+        });
+        task.subtasks=validated;
+      }
+      Object.assign(task,{text:text.trim(),priority,dueDate});
+      if(state==='archived') archive(task);
+      else if(task.completed!==(state==='done')) {
+        task.completed=state==='done';
+        task.completedAt=task.completed ? now.toString() : null;
+      }
+    },
     followUp(id,date) {
       const task=pending(id);
       if(date!==null) {
@@ -102,10 +141,8 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
         task.followUpDate=null;
         task.reservationVersion=(task.reservationVersion ?? 0)+1;
       }
-      else if(action==='archive') {
-        task.archivedAt=now.toString();
-        task.timeBlocks=task.timeBlocks.filter(b=>storedInterval(b).end.epochMilliseconds<=now.epochMilliseconds);
-      } else throw Error('Acción desconocida');
+      else if(action==='archive') archive(task);
+      else throw Error('Acción desconocida');
     },
     read() {
       const first=today.subtract({days:today.dayOfWeek-1});
@@ -129,7 +166,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       }
       return {week,today:today.toString(),lastDay:lastDay.toString(),timeZone,
         localTime:hhmm(now.toZonedDateTimeISO(timeZone)),events:eventos.map(e=>({title:e.title,...(e.diaInicio?{diaInicio:e.diaInicio,diaFin:e.diaFin}:{}),...project({start:Temporal.Instant.from(e.start),end:Temporal.Instant.from(e.end)},timeZone)})),
-        tasks:tasks.map(task=>({...task,timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
+        tasks:tasks.map(task=>({...task,revision:digest(task),timeBlocks:task.timeBlocks.map(b=>({...b,...project(storedInterval(b),timeZone)}))}))};
     },
     suggest(id,request) {
       const reservationVersion=pending(id).reservationVersion ?? 0;
@@ -148,7 +185,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       for(const slot of available(id,request)) {
         if(slot.startsAt!==choice?.startsAt || slot.endsAt!==choice?.endsAt) continue;
         const utc=project({start:Temporal.Instant.from(slot.startsAt),end:Temporal.Instant.from(slot.endsAt)},'UTC');
-        task.timeBlocks=[{id:crypto.randomUUID(),...utc}];
+        task.timeBlocks=[{id:task.timeBlocks.length===1 && task.timeBlocks[0].id || crypto.randomUUID(),...utc}];
         task.reservationVersion=version+1;
         return;
       }
@@ -278,7 +315,11 @@ export async function operate(pool,owner,method,args,options,sessionScope,expect
     let result;
     const scope=sessionScope ?? row.rows[0].recovery_scope;
     if(expectedScope && expectedScope!==scope) throw Object.assign(Error('Sesión cambiada'),{code:'STALE_SESSION'});
-    if(['previewICS','confirmICS','exportICS'].includes(method)) {
+    if(method==='goals') {
+      if(!expectedScope) throw Object.assign(Error('Falta sesión'),{code:'STALE_SESSION'});
+      const blocks=tasks.flatMap(t=>t.timeBlocks.filter(b=>b.id).map(b=>({id:JSON.stringify([t.id,b.id]),title:t.text,...storedInterval(b)})));
+      result=await goals(db,owner,args,blocks,options?.timeZone??process.env.TASKFLOW_TIME_ZONE??defaultZone,Temporal.Instant.from((options?.clock?.()??new Date()).toISOString()));
+    } else if(['previewICS','confirmICS','exportICS'].includes(method)) {
       const bloques=tasks.flatMap(t=>t.timeBlocks.map(b=>{
         const {start,end}=storedInterval(b);
         return {uid:'bloque-'+digest([owner,t.id,b.id??b])+'@taskflow',title:t.text,start:start.toString(),end:end.toString()};
@@ -305,7 +346,7 @@ export async function operate(pool,owner,method,args,options,sessionScope,expect
     } else if(method==='read') result={...await agenda.read(),recoveryScope:scope};
     else if(importing) result=await importLite(method,args,tasks,owner);
     else result=await agenda[method](...args);
-    if (method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
+    if (method==='editTask' || method==='create' || method==='reserve' || method==='followUp' || method==='review' || (method==='confirmLite' && result.added>0))
       await db.query('UPDATE personal_agenda SET tasks=$2 WHERE owner=$1',[owner,JSON.stringify(tasks)]);
     await db.query('COMMIT');
     return result ?? null;

@@ -2,23 +2,44 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hoy · TaskFlow</title><link rel="stylesheet" href="../review/style.css">
 <header><div class="brand"><b aria-hidden="true">✓</b> TaskFlow</div><small>Agenda personal · <span id="connection" role="status">Conectando…</span></small></header>
-<main><div class="lead"><div><p class="date" id="date"></p><h1>Hoy</h1></div><button class="primary" id="create">＋ Crear</button></div>
+<main><nav aria-label="Vistas personales"><a href="#hoy">Hoy</a> · <a href="#agenda">Agenda</a> · <a href="#tareas">Tareas</a></nav><section id="hoy"><div class="lead"><div><p class="date" id="date"></p><h1>Hoy</h1></div><button class="primary" id="create">＋ Crear</button></div>
 <button type="button" id="recover" hidden>Consultar creación pendiente</button>
 <div class="layout"><section><h2>Próximo compromiso</h2><div id="event" class="event"></div></section>
-<section><h2>Mis tareas</h2><ul id="tasks"></ul></section></div><details id="waiting-section" hidden><summary id="waiting-count">En espera</summary><ul id="waiting"></ul></details><details id="weekly"><summary>Revisión semanal</summary><div id="week"></div></details><details id="training"><summary>Formación</summary><div id="training-view"></div><p id="training-status" role="status"></p></details>
+<section><h2>Mis tareas</h2><ul id="tasks"></ul></section></div><details id="waiting-section" hidden><summary id="waiting-count">En espera</summary><ul id="waiting"></ul></details><details id="weekly"><summary>Revisión semanal</summary><div id="week"></div><details id="weekly-goals"><summary>Objetivos y hábitos</summary>
+<div id="goal-panel"><button type="button" id="goal-prev" aria-label="Semana anterior">Anterior</button>
+<span id="goal-week"></span> <button type="button" id="goal-next" aria-label="Semana siguiente">Siguiente</button>
+<div id="goal-list"></div><button type="button" id="goal-add">Nuevo objetivo</button>
+<div id="goal-editor"></div></div><p id="goal-status" role="status"></p></details></details><details id="training"><summary>Formación</summary><div id="training-view"></div><p id="training-status" role="status"></p></details>
 <details id="cal-ics"><summary>Calendario ICS</summary>
 <label>Archivo ICS de hasta 1 MiB <input type="file" style="display:block;max-width:100%" accept=".ics,text/calendar"></label>
 <details><summary>Opciones de importación</summary><label><input type="checkbox" id="ics-dias"> Bloquear días completos ocupados en la zona de mi agenda</label>
 <label>Series desde <input type="date" id="ics-desde"></label><label>Series hasta (inclusive) <input type="date" id="ics-hasta"></label>
 <p>Máximo: 90 días y 100 ocurrencias. Los eventos transparentes se omiten.</p></details>
 <p role="status"></p><ul></ul><button disabled>Confirmar importación ICS</button><button>Cancelar selección</button>
-<button>Exportar compromisos y reservas</button></details><button type="button" id="import-open" disabled>Importar desde Lite</button><p id="notice" role="status"></p></main>
+<button>Exportar compromisos y reservas</button></details><button type="button" id="import-open" disabled>Importar desde Lite</button><p id="notice" role="status"></p></section><section id="tareas" hidden><h1>Tareas</h1><label>Buscar tarea <input type="search" id="buscar-tarea"></label>
+<details><summary>Filtros de tareas</summary>
+<label>Estado de la tarea <select id="f-estado"><option value="">Todos</option><option value="pending">Pendiente</option><option value="done">Realizada</option></select></label>
+<label>Prioridad de la tarea <select id="f-prioridad"><option value="">Todas</option><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
+<label>Vencimiento de la tarea <select id="f-vence"><option value="">Todos</option><option value="today">Hoy</option><option value="late">Vencida pendiente</option><option value="none">Sin fecha</option></select></label></details><label><input id="ver-archivo" type="checkbox"> Mostrar archivadas</label><ul id="lista-tareas"></ul><p id="estado-tareas" role="status"></p></section><section id="agenda" hidden><h1>Agenda</h1>
+<label>Fecha de consulta <input id="agenda-dia" type="date" required></label>
+<label>Vista <select id="agenda-modo"><option value="day">Día</option><option value="week">Semana</option></select></label>
+<label>Mostrar <select id="agenda-tipo"><option value="">Todo</option><option>Compromiso</option><option>Reserva</option><option>Vencimiento</option></select></label>
+<div class="agenda-pasos"><button id="agenda-atras">Anterior</button><button id="agenda-hoy">Volver a hoy</button><button id="agenda-adelante">Siguiente</button></div><p id="agenda-zona"></p><div id="agenda-lista"></div></section></main>
 <dialog aria-labelledby="title"><form><h2 id="title"></h2><div id="fields"></div><div id="offers"></div><p role="alert"></p><footer><button id="cancel" type="button">Cancelar</button><button id="submit" class="primary"></button></footer></form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
 <h2 id="import-title">Importar desde Lite</h2>
 <label>Respaldo JSON de Lite <input type="file" id="import-file" accept=".json,application/json"></label>
-<p>Hasta 1 MiB. Las tareas con adjuntos, recurrencias o bloques locales se omiten completas. Conservá el archivo original.</p>
+<p>Hasta 1 MiB. Las tareas con adjuntos, subtareas, recurrencias o bloques locales se omiten completas. Conservá el archivo original.</p>
 <div id="import-summary" aria-live="polite"></div>
 <footer><button id="import-close">Cancelar</button><button id="import-refresh" hidden>Actualizar vista previa</button><button id="import-confirm" class="primary" disabled>Confirmar importación</button></footer>
 </dialog>
+<dialog id="editar-tarea" aria-labelledby="edicion-titulo"><form>
+<h2 id="edicion-titulo">Editar tarea</h2>
+<label>Título<input name="text" required maxlength="200"></label>
+<label>Vencimiento<input name="dueDate" type="date"></label>
+<label>Prioridad<select name="priority"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
+<label>Estado<select name="state"><option value="pending">Pendiente</option><option value="done">Realizada</option><option value="archived">Archivar</option></select></label>
+<details id="subtareas"><summary>Subtareas</summary><ul></ul><button type="button">Agregar subtarea</button></details>
+<p role="status"></p><footer><button id="cancelar-edicion" type="button">Cancelar</button><button type="submit">Guardar</button></footer>
+</form></dialog>
 <script type="module" src="./app.js"></script></html>

@@ -16,7 +16,9 @@ const conflictCheck=process.argv.includes('--check-conflict');
 const retryCheck=process.argv.includes('--check-create-retry');
 const icsCheck=process.argv.includes('--check-ics');
 const recoveryCheck=process.argv.includes('--check-recovery');
-const check=icsCheck || recoveryCheck || retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
+const tasksCheck=process.argv.includes('--check-tasks');
+const goalsCheck=process.argv.includes('--check-goals');
+const check=goalsCheck || tasksCheck || icsCheck || recoveryCheck || retryCheck || conflictCheck || weekCheck || waitingCheck || process.argv.includes('--check');
 let instant='2026-07-02T01:35:00Z';
 const calendarOptions=check ? {clock:()=>new Date(instant),timeZone:'America/Argentina/Buenos_Aires'} : undefined;
 let stop=await start({verifySession,allowed,calendarOptions});
@@ -43,6 +45,19 @@ try {
   if(!check) {
     console.log('Dos ventanas de la misma identidad ficticia. Ctrl+C para terminar.');
     await new Promise(resolve=>process.once('SIGINT',resolve));
+  } else if(goalsCheck) {
+    const {checkGoals}=await import('./objetivos-check.mjs');
+    await checkGoals({mobile,desktop,other:await open(other,{width:390,height:844}),origin,restart:async()=>{
+      await stop(); stop=await start({verifySession,allowed,calendarOptions});
+    }});
+  } else if(tasksCheck) {
+    const {checkTasks}=await import('./tareas-check.mjs');
+    await checkTasks({mobile,desktop,other:await open(other,{width:390,height:844}),origin});
+    await stop(); stop=await start({verifySession,allowed,calendarOptions});
+    await desktop.reload();
+    await desktop.getByLabel('Mostrar archivadas').check();
+    await expect(desktop.locator('#lista-tareas')).toContainText('Archivada');
+    console.log('PASS tareas, edición concurrente, reserva, autorización, estados y reinicio');
   } else if(icsCheck) {
     const {comprobarICS}=await import('./ics-check.mjs');
     await comprobarICS({mobile,desktop,denegado:await open(other,{width:390,height:844}),origin});

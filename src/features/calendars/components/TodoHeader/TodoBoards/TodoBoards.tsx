@@ -40,7 +40,8 @@ function TodoBoards({
   const [isConfirmingDelete, setIsConfirmingDelete] = React.useState(false);
   const activeBoard = boards.find(board => board.id === activeBoardId) || null;
 
-  React.useEffect(() => {
+  // Inicializar el editor antes de que el navegador permita seleccionar o reemplazar el texto.
+  React.useLayoutEffect(() => {
     setCurrentBoardName(activeBoard?.name || '');
   }, [activeBoard?.id, activeBoard?.name]);
 

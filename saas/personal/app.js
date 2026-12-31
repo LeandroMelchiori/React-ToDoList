@@ -1,10 +1,13 @@
+import {weeklyGoals} from './objetivos-ui.js';
+import {vistaAgenda} from './agenda-personal.js';
+import {vistaTareas} from './tareas.js';
 import {iniciarFormacion} from './formacion.js';
 import {calendarioICS} from './ics-ui.js';
 async function api(method, args = []) {
   let response;
   try { response = await fetch('/api/' + method, {
     method: method === 'read' ? 'GET' : 'POST',
-    headers: {'Content-Type':'application/json',...(['receipt','create'].includes(method) ? {'X-Recovery-Scope':view.recoveryScope} : {})},
+    headers: {'Content-Type':'application/json',...(['receipt','create','editTask','goals'].includes(method) ? {'X-Recovery-Scope':view.recoveryScope} : {})},
     body: method === 'read' ? undefined : JSON.stringify(args),
     cache:'no-store'
   }); } catch { throw Error('Sin conexión con el servidor. Reconectate y revisá la agenda antes de reintentar.'); }
@@ -12,6 +15,8 @@ async function api(method, args = []) {
     clearMarker();
     location.replace('/');
   }
+  if(response.status===409 && method==='goals') throw Error('Este objetivo cambió. Cerrá el editor y revisá la versión actual.');
+  if(response.status===409 && method==='editTask') throw Error('La tarea cambió en otra sesión. Cerrá y volvé a abrirla para revisar la versión actual.');
   if (response.status===412) throw Error('La reserva de esta tarea cambió. Revisá el horario actual y volvé a buscar.');
   if (response.status===409 && method==='formacion') throw Error('La ficha cambió en otra sesión. Volvé a abrir Formación para actualizar.');
   if (response.status===409 && method==='create') throw Error('Esta operación ya se usó con otro nombre. Cerrá el formulario y revisá tus tareas.');
@@ -61,6 +66,9 @@ function node(tag,content) {
   el.textContent = content;
   return el;
 }
+const panelGoals=weeklyGoals(args=>api('goals',args));
+const panelAgenda=vistaAgenda();
+const panelTareas=vistaTareas(api,render);
 async function render() {
   const token=++generation;
   let nextView;
@@ -68,6 +76,9 @@ async function render() {
   catch (problem) {
     if (token!==generation) return;
     $('recover').disabled=true;
+    panelGoals(null);
+    panelAgenda(null);
+    panelTareas(null);
     view=undefined; $('week').replaceChildren();
     $('connection').textContent=problem.message;
     $('tasks').replaceChildren(); $('event').replaceChildren(); $('waiting').replaceChildren(); $('waiting-section').hidden=true;
@@ -89,8 +100,11 @@ async function render() {
   }
   $('create').disabled=false;
   $('import-open').disabled=false;
+  panelGoals(nextView);
   if (JSON.stringify(view)===JSON.stringify(nextView)) return;
   view=nextView;
+  panelAgenda(view);
+  panelTareas(view);
   $('date').textContent = view.today + ' · ' + view.timeZone;
   const commitments = [...view.events,...view.tasks.filter(t=>!t.archivedAt && !(t.followUpDate>view.today)).flatMap(t=>t.timeBlocks.map(b=>({...b,title:t.text})))]
     .filter(b=>b.date<=view.today && (b.endDate>view.today || (b.endDate===view.today && b.endTime>view.localTime))).sort((a,b)=>a.startTime.localeCompare(b.startTime));
@@ -155,6 +169,7 @@ function renderWeek() {
         row.append(book);
         for(const [action,title] of [['complete','Marcar realizada'],['unschedule','Dejar sin fecha'],['archive','Archivar']]) {
           const button=node('button',title);
+          if(action==='archive' && task.timeBlocks.length) row.append(node('p','Archivar libera las reservas que aún no hayan terminado.'));
           button.onclick=async()=>{
             button.disabled=true;
             try {await api('review',[id,action]); await render(); status.textContent='Revisión guardada';}

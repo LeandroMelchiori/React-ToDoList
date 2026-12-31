@@ -76,3 +76,37 @@ test('una oferta anterior no sobrescribe una reserva de otro cliente ni revive u
   agenda.reserve('a',request,agenda.suggest('a',request)[1]);
   assert.equal(tasks[0].completed,false);
 });
+
+test('archivar desde Tareas o revisión libera el hueco y conserva el historial',()=>{
+  const solicitud={duration:60,deadline:'2026-07-02',from:'13:00',until:'14:00'};
+  for(const via of ['edit','review']) {
+    const tasks=seed();
+    const pasado={id:'ayer',date:'2026-06-28',startTime:'10:00',endTime:'11:00'};
+    tasks[0].timeBlocks=[pasado,{id:'futuro',date:'2026-07-02',startTime:'13:00',endTime:'14:00'}];
+    const agenda=personalAgenda(tasks,{clock:()=>new Date('2026-07-02T12:00Z'),timeZone:'UTC'});
+    assert.equal(agenda.suggest('b',solicitud).length,0);
+    if(via==='edit') agenda.editTask('a',agenda.read().tasks[0].revision,{text:'A',dueDate:null,priority:'medium',state:'archived'});
+    else agenda.review('a','archive');
+    assert.deepEqual(tasks[0].timeBlocks,[pasado]);
+    assert.equal(agenda.suggest('b',solicitud).length,1);
+    assert.deepEqual(agenda.read().week.planned,[]);
+  }
+});
+
+test('subtareas de una tarea antigua: validación atómica, revisión y padre independiente',()=>{
+  const tasks=seed(), agenda=personalAgenda(tasks,opts);
+  const prior=agenda.read().tasks[0].revision;
+  const fields={text:'A',dueDate:null,priority:'medium',state:'pending'};
+  const step={id:crypto.randomUUID(),text:'Practicar',completed:true};
+  for(const subtasks of [[step,step],Array(13).fill(step),[{...step,text:'x'.repeat(81)}],
+    [{...step,completed:1}],[{...step,id:'otro'}],[{...step,text:'  '}]]) {
+    assert.throws(()=>agenda.editTask('a',prior,{...fields,subtasks}));
+    assert.equal(agenda.read().tasks[0].revision,prior);
+  }
+  agenda.editTask('a',prior,{...fields,subtasks:[step]});
+  assert.equal(tasks[0].completed,false);
+  assert.deepEqual(tasks[0].subtasks,[step]);
+  assert.throws(()=>agenda.editTask('a',prior,{...fields,subtasks:[]}),{code:'TASK_CHANGED'});
+  agenda.editTask('a',agenda.read().tasks[0].revision,{...fields,text:'Otro nombre'});
+  assert.deepEqual(tasks[0].subtasks,[step]);
+});
