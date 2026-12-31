@@ -332,10 +332,13 @@ test('keeps local boards and saved views in the production flow', async ({ page 
   await expect(page.getByText('Preparar taller')).toBeVisible();
 
   await openTools(page, 'Tableros y filtros');
-  await page.getByLabel('Nombre del tablero actual').fill('Capacitaciones');
+  const boardName = page.getByLabel('Nombre del tablero actual');
+  await expect(boardName).toHaveValue('Talleres');
+  await boardName.fill('Capacitaciones');
+  await expect(boardName).toHaveValue('Capacitaciones');
   await page.getByRole('button', { name: 'Renombrar' }).click();
   await expect(page.getByText('Tablero actualizado.')).toBeVisible();
-  await expect(getBoardSwitcher(page).getByRole('button', { name: /Capacitaciones/ })).toBeVisible();
+  await expect(getBoardSwitcher(page).getByRole('button', { name: /^Capacitaciones 1$/ })).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar opciones' }).click();
 
   await page.getByLabel('Buscar tareas').fill('taller');
@@ -353,7 +356,7 @@ test('keeps local boards and saved views in the production flow', async ({ page 
   await expect(page.getByText('Plan personal')).toBeVisible();
   await expect(page.getByText('Preparar taller')).not.toBeVisible();
 
-  await getBoardSwitcher(page).getByRole('button', { name: /Capacitaciones/ }).click();
+  await getBoardSwitcher(page).getByRole('button', { name: /^Capacitaciones 1$/ }).click();
   await page.getByLabel('Buscar tareas').fill('sin coincidencias');
   await expect(page.getByText('No hay tareas que coincidan con tu busqueda.')).toBeVisible();
 
@@ -385,6 +388,9 @@ test('keeps local boards and saved views in the production flow', async ({ page 
     }),
   ]);
 
+  await page.reload();
+  await openTools(page, 'Tableros y filtros');
+  await expect(boardName).toHaveValue('Capacitaciones');
   await page.getByRole('button', { name: 'Eliminar tablero Capacitaciones' }).click();
   await page.getByRole('button', { name: 'Confirmar eliminacion' }).click();
   await expect(page.getByText('Plan personal')).toBeVisible();
