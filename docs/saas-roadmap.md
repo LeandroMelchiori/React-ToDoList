@@ -152,4 +152,13 @@ Tras la consolidación de la beta, se confirma la prioridad de pasar de Hoy a un
 
 ### P3 · Diseño inicial de objetivos y hábitos
 
-El [ensayo del balance semanal](objetivos-personales.md) usa objetivos privados por semana local y separa meta, reservas seleccionadas y actividad realizada. Se ejecutó en PostgreSQL con tablas temporales y datos ficticios. La persistencia de producto, su API y la interfaz quedan para el siguiente incremento.
+El [ensayo del balance semanal](objetivos-personales.md) usa objetivos privados por semana local y separa meta, reservas seleccionadas y actividad realizada. Se ejecutó en PostgreSQL con tablas temporales y datos ficticios. El borrador #32 incorpora la persistencia, la API privada y la interfaz bajo Revisión semanal.
+
+En [#32](https://github.com/LeandroMelchiori/React-ToDoList/pull/32), `3430a2c` incorpora metas en minutos o sesiones, reservas elegidas y registros explícitos del titular. `3064225` incorpora el ensayo reproducible con Chromium y PostgreSQL mediante `NODE_ENV=development node local-demo.mjs --check-goals` desde `saas/personal`, después del build y con la base descartable configurada como en la CI SaaS.
+
+| Criterio | Resultado |
+| --- | --- |
+| Semana local en Buenos Aires | Con meta de 180 minutos, dos bloques aportaron 120 planificados y el registro explícito aportó 60 realizados. Al mover el primer bloque a la semana siguiente quedaron 60 planificados y 60 realizados. Para la meta de dos sesiones el balance pasó de 2/1 a 1/1. |
+| Persistencia y concurrencia | Chromium a 390 y 1280 px, dos perfiles, teclado, consulta tras recarga y reinicio, rechazo de identidad ajena y conflicto al guardar una versión vieja. Repetir el registro con la misma UUID conservó una práctica. Archivar la tarea liberó el bloque futuro y conservó lo realizado. |
+| Regresión | Pasaron [CI raíz](https://github.com/LeandroMelchiori/React-ToDoList/actions/runs/52936171351) y [CI SaaS](https://github.com/LeandroMelchiori/React-ToDoList/actions/runs/52936171388) en el mismo HEAD. |
+| Pendiente | Aceptación del titular con dos dispositivos físicos. Las metas y los hábitos de esta entrega se configuran por semana; las prácticas se registran manualmente. |
