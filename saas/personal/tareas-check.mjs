@@ -23,6 +23,15 @@ export async function checkTasks({mobile,desktop,other,origin}) {
   await dialog.getByLabel('Prioridad').selectOption('high');
   await dialog.getByText('Subtareas',{exact:true}).click();
   await dialog.getByRole('button',{name:'Agregar subtarea'}).press('Enter');
+  const stepName=dialog.getByLabel('Nombre de subtarea');
+  for(const empty of ['', '   ']) {
+    await stepName.fill(empty);
+    await dialog.getByText('Subtareas',{exact:true}).click();
+    await dialog.getByRole('button',{name:'Guardar',exact:true}).click();
+    await expect(stepName).toBeVisible();
+    await expect(stepName).toBeFocused();
+    assert.equal((await read()).text,'Muestra');
+  }
   await dialog.getByLabel('Nombre de subtarea').fill('Practicar ejemplo');
   await dialog.getByRole('checkbox',{name:'Realizada'}).check();
   await dialog.getByRole('button',{name:'Guardar'}).press('Enter');

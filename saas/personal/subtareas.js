@@ -7,6 +7,9 @@ export function checklist(section) {
     li.dataset.id=item.id;
     const name=document.createElement('input');
     name.type='text'; name.required=true; name.maxLength=80; name.value=item.text;
+    name.pattern='.*\\S.*';
+    name.title='Escribí un nombre de subtarea.';
+    name.oninvalid=()=>{section.open=true;};
     name.setAttribute('aria-label','Nombre de subtarea');
     const label=document.createElement('label');
     const done=document.createElement('input');
