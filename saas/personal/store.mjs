@@ -1,3 +1,4 @@
+import {prepareGoals,goals} from './objetivos.mjs';
 import {planICS,escribirICS} from './calendario-ics.mjs';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
@@ -17,6 +18,7 @@ export async function init(pool) {
   await pool.query('CREATE TABLE IF NOT EXISTS personal_agenda(owner text PRIMARY KEY, tasks jsonb NOT NULL CHECK(jsonb_typeof(tasks)=\'array\'))');
   await pool.query("ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS eventos jsonb NOT NULL DEFAULT '[]'");
   await pool.query('ALTER TABLE personal_agenda ADD COLUMN IF NOT EXISTS recovery_scope uuid NOT NULL DEFAULT gen_random_uuid()');
+  await prepareGoals(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS personal_create_receipt (
     owner text REFERENCES personal_agenda(owner) ON DELETE CASCADE,
     operation_id uuid NOT NULL, request_digest text NOT NULL, task_id text NOT NULL,
@@ -183,7 +185,7 @@ export function personalAgenda(tasks,{eventos=[],clock=()=>new Date(),timeZone=p
       for(const slot of available(id,request)) {
         if(slot.startsAt!==choice?.startsAt || slot.endsAt!==choice?.endsAt) continue;
         const utc=project({start:Temporal.Instant.from(slot.startsAt),end:Temporal.Instant.from(slot.endsAt)},'UTC');
-        task.timeBlocks=[{id:crypto.randomUUID(),...utc}];
+        task.timeBlocks=[{id:task.timeBlocks.length===1 && task.timeBlocks[0].id || crypto.randomUUID(),...utc}];
         task.reservationVersion=version+1;
         return;
       }
@@ -313,7 +315,11 @@ export async function operate(pool,owner,method,args,options,sessionScope,expect
     let result;
     const scope=sessionScope ?? row.rows[0].recovery_scope;
     if(expectedScope && expectedScope!==scope) throw Object.assign(Error('Sesión cambiada'),{code:'STALE_SESSION'});
-    if(['previewICS','confirmICS','exportICS'].includes(method)) {
+    if(method==='goals') {
+      if(!expectedScope) throw Object.assign(Error('Falta sesión'),{code:'STALE_SESSION'});
+      const blocks=tasks.flatMap(t=>t.timeBlocks.filter(b=>b.id).map(b=>({id:JSON.stringify([t.id,b.id]),title:t.text,...storedInterval(b)})));
+      result=await goals(db,owner,args,blocks,options?.timeZone??process.env.TASKFLOW_TIME_ZONE??defaultZone,Temporal.Instant.from((options?.clock?.()??new Date()).toISOString()));
+    } else if(['previewICS','confirmICS','exportICS'].includes(method)) {
       const bloques=tasks.flatMap(t=>t.timeBlocks.map(b=>{
         const {start,end}=storedInterval(b);
         return {uid:'bloque-'+digest([owner,t.id,b.id??b])+'@taskflow',title:t.text,start:start.toString(),end:end.toString()};

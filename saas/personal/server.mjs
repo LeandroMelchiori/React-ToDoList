@@ -31,12 +31,12 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
         const owner=await ownerFor(req,verifySession,allowed);
         if(!owner) return fail(403);
         const method=req.url.slice(5);
-        if(!['formacion','previewICS','confirmICS','exportICS','editTask','read','receipt','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
+        if(!['goals','formacion','previewICS','confirmICS','exportICS','editTask','read','receipt','create','suggest','reserve','previewLite','confirmLite','followUp','review'].includes(method)) return fail(404);
         if(req.method!==(method==='read'?'GET':'POST')) return fail(405);
         let args=[];
         if(req.method==='POST'){
           if(req.headers.origin!==origin || req.headers['content-type']!=='application/json') return fail(403);
-          const limit=['formacion','previewICS','confirmICS'].includes(method) ? 2200000 : ['previewLite','confirmLite'].includes(method) ? 1100000 : method==='editTask' ? 16384 : 4096;
+          const limit=['formacion','previewICS','confirmICS'].includes(method) ? 2200000 : ['previewLite','confirmLite'].includes(method) ? 1100000 : ['goals','editTask'].includes(method) ? 16384 : 4096;
           const chunks=[];
           let size=0;
           for await(const chunk of req){size+=chunk.length;if(size>limit) return fail(413);chunks.push(chunk);}
@@ -62,7 +62,7 @@ export async function start({verifySession,allowed,calendarOptions,port=4190,tls
       if(error.code==='STALE_SESSION') return fail(403);
       if(error.code==='TASK_CHANGED') return fail(409);
       if(error.code==='RESERVATION_CHANGED') return fail(412);
-      fail(['FORMACION_CONFLICT','SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
+      fail(['GOAL_CONFLICT','FORMACION_CONFLICT','SLOT_UNAVAILABLE','IMPORT_CONFLICT','CREATE_CONFLICT'].includes(error.code) ? 409 : error.code==='INVALID_BACKUP' ? 422 : 400);
     }
   };
   const server=tls ? https.createServer(tls,handler) : http.createServer(handler);
